@@ -33,18 +33,25 @@
     scroll-behavior: auto;
   }
 
+  [id='main'],
+  [id='contenido'],
+  [id='categories-title'] {
+    scroll-margin-top: 5.5rem;
+  }
+
   body {
     background-color: var(--color-surface);
     color: var(--color-ink);
-    font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
   h1,
   h2 {
-    font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-playfair), ui-serif, Georgia, serif;
     font-weight: 600;
     line-height: 1.15;
+    letter-spacing: -0.01em;
   }
 
   h1 {
@@ -52,9 +59,13 @@
   }
 
   h3 {
-    font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-playfair), ui-serif, Georgia, serif;
     font-weight: 600;
     line-height: 1.3;
+  }
+
+  p {
+    line-height: 1.6;
   }
 
   :focus-visible {
@@ -89,6 +100,7 @@
 
 .home-stage__chrome {
   flex: none;
+  min-height: 73px;
   background-color: var(--color-white);
 }
 
@@ -99,14 +111,19 @@ section.hero {
   background-color: var(--color-white);
 }
 
-/* Hero frame ratio matches the 3000x1100 source bitmaps, reserving height
-   before load (CLS 0) and filling the slider width with no gaps. */
+/* Hero frame: portrait on mobile, wide landscape on desktop. */
 .hero__frame {
   position: relative;
   width: 100%;
-  aspect-ratio: 3000 / 1100;
+  aspect-ratio: 4 / 5;
   height: auto;
   overflow: hidden;
+}
+
+@media (min-width: 768px) {
+  .hero__frame {
+    aspect-ratio: 3000 / 1100;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -120,5 +137,11 @@ section.hero {
 
   html {
     scroll-behavior: auto !important;
+  }
+
+  .group:hover .group-hover\:scale-\[1\.02\],
+  .group:hover .group-hover\:translate-x-1,
+  .hover\:-translate-y-0\.5:hover {
+    transform: none !important;
   }
 }

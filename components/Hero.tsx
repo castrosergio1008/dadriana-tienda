@@ -17,33 +17,49 @@ export function HeroCopy({ hero, tone = 'on-dark' }: HeroCopyProps) {
   return (
     <div className={onLight ? 'text-ink' : 'text-white'}>
       <p
-        className={`text-sm font-semibold uppercase tracking-[0.08em] ${
-          onLight ? 'text-ink' : 'text-white/90'
+        className={`text-[13px] font-medium uppercase tracking-[0.22em] ${
+          onLight ? 'text-primary' : 'text-white/90'
         }`}
       >
-        D&apos;Adriana Tienda
+        Belleza y cuidado personal
       </p>
       <div
         aria-hidden="true"
-        className={`mt-5 h-px w-16 ${onLight ? 'bg-accent-dark' : 'bg-accent-soft'}`}
+        className={`mt-5 h-px w-14 ${onLight ? 'bg-accent' : 'bg-accent-soft'}`}
       />
       <h1
         id="hero-title"
-        className={`mt-6 max-w-3xl text-[2rem] ${onLight ? 'text-ink' : 'text-white'} md:text-5xl lg:text-[3.5rem]`}
+        className={`mt-6 max-w-3xl font-[family-name:var(--font-playfair)] text-[2.25rem] font-semibold leading-[1.08] tracking-[-0.01em] ${
+          onLight ? 'text-ink' : 'text-white'
+        } md:text-[3.25rem] lg:text-[3.5rem]`}
       >
         {hero.headline}
       </h1>
       {hero.body ? (
-        <p className={`mt-6 max-w-xl text-lg leading-relaxed ${onLight ? 'text-ink' : 'text-white'}`}>
+        <p
+          className={`mt-6 max-w-xl text-base leading-[1.75] md:text-lg ${
+            onLight ? 'text-ink/75' : 'text-white'
+          }`}
+        >
           {hero.body}
         </p>
       ) : null}
-      <a
-        href={hero.primaryCta.href}
-        className="mt-8 inline-flex rounded-pill bg-primary px-7 py-3 font-semibold text-white transition-colors duration-200 hover:bg-primary-hover"
-      >
-        {hero.primaryCta.label}
-      </a>
+      <div className="mt-9 flex flex-wrap items-center gap-5">
+        <a
+          href={hero.primaryCta.href}
+          className="inline-flex rounded-pill bg-primary px-8 py-3.5 text-sm font-semibold uppercase tracking-[0.08em] text-white shadow-soft transition-colors duration-200 hover:bg-primary-hover"
+        >
+          {hero.primaryCta.label}
+        </a>
+        <a
+          href="/tiendas"
+          className={`inline-flex items-center gap-2 text-sm font-medium underline decoration-accent/60 underline-offset-4 transition-colors duration-200 ${
+            onLight ? 'text-ink hover:text-primary' : 'text-white hover:text-accent-soft'
+          }`}
+        >
+          Conoce nuestras tiendas
+        </a>
+      </div>
     </div>
   );
 }

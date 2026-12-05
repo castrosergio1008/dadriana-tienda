@@ -1,3 +1,4 @@
+import { BrandStrip } from '@/components/BrandStrip';
 import { CategoryCards } from '@/components/CategoryCards';
 import { CommitmentCards } from '@/components/CommitmentCards';
 import { CuratedCarousel } from '@/components/CuratedCarousel';
@@ -51,6 +52,7 @@ export default async function HomePage() {
           />
         </SectionFrame>
 
+        <BrandStrip />
         <CommitmentCards items={content.commitments} />
         <StoreCta whatsappUrl={content.whatsappUrl} />
       </HomeStage>

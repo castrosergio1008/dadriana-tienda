@@ -40,7 +40,9 @@ type ConfigKey =
 type HomeConfig = Partial<Record<ConfigKey, unknown>>;
 type UnknownRecord = { readonly [key: string]: unknown };
 
-const APPROVED_HEADLINE = 'Belleza para tu piel y tu cabello';
+const APPROVED_HEADLINE = 'Tu belleza, nuestra inspiración.';
+const APPROVED_BODY =
+  'Descubre productos para cuidar tu piel y cabello con la calidad que mereces.';
 
 const NAVIGATION = [
   { label: 'Piel', href: '/piel' },
@@ -243,7 +245,8 @@ export function buildHomeContent(config: HomeConfig): HomeContent {
   return {
     hero: {
       headline: APPROVED_HEADLINE,
-      primaryCta: { label: 'Explorar piel', href: '/piel' },
+      body: APPROVED_BODY,
+      primaryCta: { label: 'Explorar catálogo', href: '#categories-title' },
     },
     navigation: NAVIGATION.map((item) => ({ label: item.label, href: item.href })),
     commitments: [...COMMITMENTS],

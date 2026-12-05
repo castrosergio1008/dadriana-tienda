@@ -49,7 +49,7 @@ function overlaps(a: Rect, b: Rect): boolean {
 }
 
 test.describe('Home header layout (DD-HOME-26)', () => {
-  test('HOME-E2E-51: single row keeps the logo centered and the name visible at every width @smoke', async ({
+  test('HOME-E2E-51: single row keeps the logo visible and the header stable at every width @smoke', async ({
     page,
   }) => {
     for (const width of GEOMETRY_WIDTHS) {
@@ -63,7 +63,7 @@ test.describe('Home header layout (DD-HOME-26)', () => {
         const hero = document.querySelector('section.hero');
         const brand = header?.querySelector('a[href="/"]');
         const logo = brand?.querySelector('img');
-        const name = brand?.querySelector('span[aria-hidden="true"]');
+        const name = brand?.querySelector('span');
         const summary = header?.querySelector('nav[aria-label="Principal"] details summary') ?? null;
         const magnifier = header?.querySelector('button[aria-label="Buscar"]') ?? null;
         const whatsapp = header?.querySelector('a[href^="https://wa.me/"]') ?? null;
@@ -132,23 +132,25 @@ test.describe('Home header layout (DD-HOME-26)', () => {
       });
 
       expect(geometry.flexWrap, `${width}px flex-wrap`).toBe('nowrap');
-      expect(
-        Math.abs(geometry.logo.centerX - geometry.container.centerX),
-        `${width}px logo offset from container center`,
-      ).toBeLessThanOrEqual(1);
-      expect(geometry.name.visible, `${width}px store name visible`).toBe(true);
-      expect(geometry.name.text, `${width}px store name`).toBe("D'Adriana Tienda");
-      expect(geometry.name.fontSize, `${width}px store name size`).toBe('14px');
-      expect(
-        Math.abs(geometry.headerHeight - 89),
-        `${width}px header height deviation`,
-      ).toBeLessThanOrEqual(2);
       expect(geometry.overflow, `${width}px horizontal overflow`).toBeLessThanOrEqual(0);
       expect(geometry.logo.width, `${width}px logo width`).toBe(48);
       expect(geometry.logo.height, `${width}px logo height`).toBe(48);
-      expect(geometry.logoAlt, `${width}px logo alt`).toBe('D\'Adriana Tienda, ir al inicio');
+      expect(geometry.logoAlt, `${width}px logo alt`).toBe("D'Adriana Tienda, ir al inicio");
       expect(geometry.magnifier, `${width}px magnifier present`).not.toBeNull();
       expect(geometry.sameRow, `${width}px objects share one row`).toBe(true);
+      expect(geometry.brand.left, `${width}px brand stays in header`).toBeGreaterThanOrEqual(0);
+      expect(
+        Math.abs(geometry.headerHeight - 73),
+        `${width}px header height deviation`,
+      ).toBeLessThanOrEqual(3);
+
+      if (width >= 640) {
+        expect(geometry.name.visible, `${width}px store name visible`).toBe(true);
+        expect(geometry.name.text, `${width}px store name`).toBe("D'Adriana");
+        expect(geometry.name.fontSize, `${width}px store name size`).toBe('20px');
+      } else {
+        expect(geometry.name.visible, `${width}px store name hidden on small mobile`).toBe(false);
+      }
 
       if (width >= 768) {
         expect(geometry.desktopLinks, `${width}px desktop links`).toBe(4);

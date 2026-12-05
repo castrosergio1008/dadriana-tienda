@@ -35,18 +35,22 @@ export function PrototypeHighlights() {
       className="bg-surface py-16 md:py-20"
     >
       <div className="mx-auto w-full max-w-[var(--content-max)] px-5 md:px-6 lg:px-8">
-        <h2 id="destacados-title" className="text-3xl text-ink md:text-4xl">
+        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-primary">
+          Selección
+        </p>
+        <h2 id="destacados-title" className="mt-3 text-3xl text-ink md:text-4xl">
           Productos destacados
         </h2>
+        <div aria-hidden="true" className="mt-4 h-px w-14 bg-accent" />
 
         <nav
           aria-label="Navegación de productos destacados"
-          className="mt-8 flex flex-wrap items-center gap-1"
+          className="mt-8 flex flex-wrap items-center gap-2"
         >
           <a
             href="#destacado-1"
             aria-label={`Ir al primer producto destacado: ${FIRST_HIGHLIGHT.name}`}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-small border border-surface-alt bg-white text-ink"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-surface-alt bg-white text-ink shadow-soft transition-colors duration-200 hover:border-primary hover:text-primary"
           >
             <Chevron direction="left" />
           </a>
@@ -56,7 +60,7 @@ export function PrototypeHighlights() {
               key={highlight.slug}
               href={`#destacado-${index + 1}`}
               aria-label={`Ir al producto ${index + 1} de ${PROTOTYPE_HIGHLIGHTS.length}: ${highlight.name}`}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-small border border-surface-alt bg-white text-sm font-semibold text-ink"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-surface-alt bg-white text-sm font-semibold text-ink transition-colors duration-200 hover:border-primary hover:text-primary"
             >
               {index + 1}
             </a>
@@ -65,7 +69,7 @@ export function PrototypeHighlights() {
           <a
             href={`#destacado-${PROTOTYPE_HIGHLIGHTS.length}`}
             aria-label={`Ir al último producto destacado: ${LAST_HIGHLIGHT.name}`}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-small border border-surface-alt bg-white text-ink"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-surface-alt bg-white text-ink shadow-soft transition-colors duration-200 hover:border-primary hover:text-primary"
           >
             <Chevron direction="right" />
           </a>

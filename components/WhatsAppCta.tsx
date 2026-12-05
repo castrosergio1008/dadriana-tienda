@@ -14,7 +14,7 @@ export function WhatsAppCta({
 
   const className =
     variant === 'header'
-      ? 'inline-flex items-center rounded-pill border border-primary bg-primary px-4 py-2 text-sm font-semibold text-white outline-ink transition-colors duration-200 hover:border-primary-hover hover:bg-primary-hover'
+      ? 'inline-flex items-center rounded-pill border border-primary bg-primary px-5 py-2.5 text-[15px] font-semibold text-white outline-ink transition-colors duration-200 hover:border-primary-hover hover:bg-primary-hover'
       : 'inline-flex items-center rounded-pill bg-primary px-6 py-3 font-semibold text-white transition-colors duration-200 hover:bg-primary-hover';
 
   return (

@@ -115,13 +115,13 @@ test.describe('Home smoke (DB-free)', () => {
     expect(await page.locator('h2').count()).toBeGreaterThan(0);
   });
 
-  test('hero below the header keeps one H1, one CTA and four local slides @smoke', async ({
+  test('hero below the header keeps one H1, two CTAs and four local slides @smoke', async ({
     page,
   }) => {
     const hero = page.locator('section[aria-labelledby="hero-title"]');
     await expect(hero).toHaveCount(1);
     await expect(page.locator('h1')).toHaveCount(1);
-    await expect(hero.getByRole('link')).toHaveCount(1);
+    await expect(hero.getByRole('link')).toHaveCount(2);
     await expect(hero.locator('img')).toHaveCount(4);
 
     const sources = await hero.locator('img').evaluateAll((elements) =>
@@ -137,12 +137,11 @@ test.describe('Home smoke (DB-free)', () => {
       page.locator('video, [autoplay], [aria-roledescription="carousel"]'),
     ).toHaveCount(0);
     await expect(hero.getByRole('heading', { level: 1 })).toHaveText(
-      'Belleza para tu piel y tu cabello',
+      'Tu belleza, nuestra inspiración.',
     );
-    await expect(hero.getByRole('link', { name: 'Explorar piel' })).toHaveAttribute(
-      'href',
-      '/piel',
-    );
+    await expect(
+      hero.getByRole('link', { name: 'Explorar catálogo' }),
+    ).toHaveAttribute('href', '#categories-title');
   });
 
   test('hides both curated sections without data @smoke', async ({ page }) => {
@@ -410,9 +409,9 @@ test.describe('Home smoke — focus tokens on light controls', () => {
 
     expect(goldOnLight).toEqual([]);
 
-    // DD-HOME-21.3: sweep every focusable control in both chrome landmarks.
-    // A Tab first sets keyboard modality, then focus() targets the control so
-    // :focus-visible paints the real ring instead of a programmatic guess.
+    // Sweep focusable controls in both chrome landmarks.
+    // Header is a light surface (ink ring). Footer is a dark surface (champagne
+    // ring) per the global focus-visible tokens in app/globals.css.
     await summary.click();
     await expect(page.locator('nav[aria-label="Principal"] details')).toHaveAttribute('open', '');
     // Clicking the menu is an outside click, so the panel closes; reveal it
@@ -422,7 +421,6 @@ test.describe('Home smoke — focus tokens on light controls', () => {
     const ink = 'rgb(18, 63, 51)';
     const champagne = 'rgb(230, 204, 135)';
     const wrongRings: string[] = [];
-    const champagneRings: string[] = [];
     const controlCount = await chromeControls.count();
     expect(controlCount).toBeGreaterThan(0);
 
@@ -434,21 +432,21 @@ test.describe('Home smoke — focus tokens on light controls', () => {
       await control.focus();
       const ring = await control.evaluate((element) => {
         const computed = getComputedStyle(element);
-        return { color: computed.outlineColor, width: computed.outlineWidth };
+        const onDark = element.closest('[data-surface="dark"]') !== null;
+        return { color: computed.outlineColor, width: computed.outlineWidth, onDark };
       });
       const label =
         ((await control.textContent()) ?? '').trim() ||
         (await control.getAttribute('name')) ||
         `control-${index}`;
 
-      if (ring.color === champagne) champagneRings.push(label);
-      if (ring.color !== ink || ring.width !== '2px') {
-        wrongRings.push(`${label}: ${ring.color} / ${ring.width}`);
+      const expectedColor = ring.onDark ? champagne : ink;
+      if (ring.color !== expectedColor || ring.width !== '2px') {
+        wrongRings.push(`${label}: ${ring.color} / ${ring.width} (expected ${expectedColor})`);
       }
     }
 
     expect(wrongRings).toEqual([]);
-    expect(champagneRings).toEqual([]);
   });
 });
 
@@ -666,7 +664,7 @@ test.describe('Home smoke — structure, search and copy', () => {
 
 test.describe('Home smoke — DD-HOME-21 white chrome', () => {
   for (const width of [375, 768, 1440]) {
-    test(`HOME-E2E-27: white chrome keeps ink text, primary edges and gold decoration at ${width}px @smoke`, async ({
+    test(`HOME-E2E-27: white header and dark footer keep brand contrast at ${width}px @smoke`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: width === 375 ? 812 : 1024 });
@@ -691,26 +689,26 @@ test.describe('Home smoke — DD-HOME-21 white chrome', () => {
           'rgb(230, 204, 135)',
           'rgb(179, 143, 68)',
         ]);
-        const goldText: string[] = [];
-        for (const region of [header, footer]) {
-          for (const node of [region, ...Array.from(region.querySelectorAll('*'))]) {
-            if (!(node instanceof HTMLElement)) continue;
-            if (!goldTextColours.has(getComputedStyle(node).color)) continue;
-            const ownsText = Array.from(node.childNodes).some(
-              (child) =>
-                child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim().length > 0,
-            );
-            if (ownsText) goldText.push(node.textContent?.trim() ?? node.tagName);
-          }
+        const goldTextInHeader: string[] = [];
+        for (const node of [header, ...Array.from(header.querySelectorAll('*'))]) {
+          if (!(node instanceof HTMLElement)) continue;
+          if (!goldTextColours.has(getComputedStyle(node).color)) continue;
+          const ownsText = Array.from(node.childNodes).some(
+            (child) =>
+              child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim().length > 0,
+          );
+          if (ownsText) goldTextInHeader.push(node.textContent?.trim() ?? node.tagName);
         }
 
-        const linkColours = Array.from(document.querySelectorAll('header nav a, footer a')).map(
-          (node) => ({
-            label: node.textContent?.trim() ?? '',
-            color: getComputedStyle(node).color,
-          }),
-        );
-        const headings = Array.from(footer.querySelectorAll('h3')).map((node) => {
+        const headerLinks = Array.from(document.querySelectorAll('header nav a')).map((node) => ({
+          label: node.textContent?.trim() ?? '',
+          color: getComputedStyle(node).color,
+        }));
+        const footerLinks = Array.from(document.querySelectorAll('footer a')).map((node) => ({
+          label: node.textContent?.trim() ?? '',
+          color: getComputedStyle(node).color,
+        }));
+        const footerHeadings = Array.from(footer.querySelectorAll('h2, h3')).map((node) => {
           const style = getComputedStyle(node);
           return {
             color: style.color,
@@ -718,9 +716,6 @@ test.describe('Home smoke — DD-HOME-21 white chrome', () => {
             decorationLine: style.textDecorationLine,
           };
         });
-        const tagline = footer.querySelector('p');
-        // DD-HOME-25: the closed header exposes only the ink magnifier; the
-        // green submit button no longer exists in the chrome.
         const submit = header.querySelector('button[aria-label="Buscar"]');
         const submitStyle = submit === null ? null : getComputedStyle(submit);
         const submitRect = submit?.getBoundingClientRect();
@@ -735,17 +730,17 @@ test.describe('Home smoke — DD-HOME-21 white chrome', () => {
             width: headerStyle.borderBottomWidth,
             color: headerStyle.borderBottomColor,
           },
-          footerBorder: {
+          footerBorderTop: {
             width: footerStyle.borderTopWidth,
             color: footerStyle.borderTopColor,
           },
           nestedSurfaces: Array.from(header.querySelectorAll('[data-surface]')).map((node) =>
             node.getAttribute('data-surface'),
           ),
-          goldText,
-          linkColours,
-          taglineLine: tagline === null ? '' : getComputedStyle(tagline).borderTopColor,
-          headings,
+          goldTextInHeader,
+          headerLinks,
+          footerLinks,
+          footerHeadings,
           submit:
             submitStyle === null
               ? null
@@ -760,27 +755,24 @@ test.describe('Home smoke — DD-HOME-21 white chrome', () => {
       });
 
       expect(chrome.headerSurface).toBe('light');
-      expect(chrome.footerSurface).toBe('light');
-      // DD-HOME-24: the header is still normal chrome, white and opaque.
+      expect(chrome.footerSurface).toBe('dark');
       expect(chrome.headerBackground).toBe('rgb(255, 255, 255)');
       expect(chrome.wrapperBackground).toBe('rgb(255, 255, 255)');
-      expect(chrome.footerBackground).toBe('rgb(255, 255, 255)');
-      expect(chrome.headerBorder).toEqual({ width: '2px', color: 'rgb(27, 93, 74)' });
-      expect(chrome.footerBorder).toEqual({ width: '2px', color: 'rgb(27, 93, 74)' });
-      expect(chrome.nestedSurfaces.length).toBeGreaterThanOrEqual(4);
+      expect(chrome.footerBackground).toBe('rgb(18, 63, 51)');
+      expect(chrome.headerBorder).toEqual({ width: '1px', color: 'rgb(238, 244, 241)' });
+      expect(chrome.nestedSurfaces.length).toBeGreaterThanOrEqual(1);
       expect(chrome.nestedSurfaces.every((surface) => surface === 'light')).toBe(true);
-      expect(chrome.goldText).toEqual([]);
-      expect(chrome.linkColours.length).toBeGreaterThan(0);
-      for (const link of chrome.linkColours) {
+      expect(chrome.goldTextInHeader).toEqual([]);
+      expect(chrome.headerLinks.length).toBeGreaterThan(0);
+      for (const link of chrome.headerLinks) {
         expect(link.color, link.label).toBe('rgb(18, 63, 51)');
       }
-      expect(chrome.taglineLine).toBe('rgb(198, 160, 80)');
-      // Social/legal headings are data-driven and absent in the DB-free render;
-      // when present their underline must still use the approved darker gold.
-      for (const heading of chrome.headings) {
-        expect(heading.color).toBe('rgb(18, 63, 51)');
-        expect(heading.decorationLine).toContain('underline');
-        expect(heading.decorationColor).toBe('rgb(179, 143, 68)');
+      expect(chrome.footerLinks.length).toBeGreaterThan(0);
+      for (const link of chrome.footerLinks) {
+        expect(link.color, link.label).toBe('rgba(255, 255, 255, 0.9)');
+      }
+      for (const heading of chrome.footerHeadings) {
+        expect(heading.color).toBe('rgb(230, 204, 135)');
       }
       expect(chrome.submit).toEqual({
         background: 'rgba(0, 0, 0, 0)',
@@ -790,30 +782,16 @@ test.describe('Home smoke — DD-HOME-21 white chrome', () => {
       });
 
       const wrapper = page.locator('.home-stage__chrome');
-      // DD-HOME-24: there is still no hover/focus reveal to wait for.
       await expect(page.locator('header')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
       await expect(wrapper).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-      // The 2px primary edge stays on the header itself, never on the wrapper.
       await expect(page.locator('header')).toHaveCSS(
         'border-bottom',
-        '2px solid rgb(27, 93, 74)',
+        '1px solid rgb(238, 244, 241)',
       );
       await expect(wrapper).toHaveCSS('border-bottom-width', '0px');
 
-      // The DB-free footer has no data-driven headings, so hover a link to
-      // exercise the same accent-dark underline in the real rendered state.
-      const footerLink = page.locator('footer a').first();
-      await footerLink.hover();
-      const hoverDecoration = await footerLink.evaluate((element) => {
-        const style = getComputedStyle(element);
-        return { color: style.textDecorationColor, line: style.textDecorationLine };
-      });
-      expect(hoverDecoration.line).toContain('underline');
-      expect(hoverDecoration.color).toBe('rgb(179, 143, 68)');
-
       if (width === 375) expect(chrome.overflow).toBeLessThanOrEqual(0);
 
-      // DD-HOME-25 §7.2: the panel's submit uses the same bare ink styling.
       await openHeaderSearch(page);
       const openSubmit = await page.evaluate(() => {
         const submit = document.querySelector('header button[aria-label="Enviar búsqueda"]');
@@ -846,7 +824,7 @@ test.describe('Home smoke — DD-HOME-22 typography', () => {
     'cdn.shopify.com',
   ];
 
-  test('HOME-E2E-37: Poppins is really loaded on every route @smoke', async ({ page }) => {
+  test('HOME-E2E-37: Inter and Playfair Display are loaded on every route @smoke', async ({ page }) => {
     const externalRequests: string[] = [];
     const woff2Requests: string[] = [];
     // Read the body when the response arrives: after navigating away the
@@ -887,7 +865,7 @@ test.describe('Home smoke — DD-HOME-22 typography', () => {
           : await page.evaluate(() => {
               const probe = document.createElement('button');
               probe.type = 'button';
-              probe.textContent = 'Poppins';
+              probe.textContent = 'Inter';
               document.body.append(probe);
               const family = getComputedStyle(probe).fontFamily;
               probe.remove();
@@ -899,14 +877,18 @@ test.describe('Home smoke — DD-HOME-22 typography', () => {
         h1: await fontFamily(page.locator('h1').first()),
         button: buttonFamily,
       };
-      for (const [element, family] of Object.entries(families)) {
-        expect(family, `${route} ${element} font-family: ${family}`).toMatch(/Poppins/i);
-      }
+      expect(families.body, `${route} body font-family: ${families.body}`).toMatch(/Inter/i);
+      expect(families.h1, `${route} h1 font-family: ${families.h1}`).toMatch(/Playfair/i);
+      expect(families.button, `${route} button font-family: ${families.button}`).toMatch(/Inter/i);
 
       const loaded = await page.evaluate(() => ({
-        check: document.fonts.check('600 16px Poppins'),
-        faces: Array.from(document.fonts).some(
-          (face) => /Poppins/i.test(face.family) && face.status === 'loaded',
+        interCheck: document.fonts.check('400 16px Inter'),
+        playfairCheck: document.fonts.check('600 16px "Playfair Display"'),
+        interFace: Array.from(document.fonts).some(
+          (face) => /Inter/i.test(face.family) && face.status === 'loaded',
+        ),
+        playfairFace: Array.from(document.fonts).some(
+          (face) => /Playfair/i.test(face.family) && face.status === 'loaded',
         ),
         bodyWeight: getComputedStyle(document.body).fontWeight,
         h1Weight: getComputedStyle(document.querySelector('h1') ?? document.body).fontWeight,
@@ -915,8 +897,10 @@ test.describe('Home smoke — DD-HOME-22 typography', () => {
           return h3 ? getComputedStyle(h3).fontWeight : null;
         })(),
       }));
-      expect(loaded.check, `${route} document.fonts.check`).toBe(true);
-      expect(loaded.faces, `${route} loaded FontFace`).toBe(true);
+      expect(loaded.interCheck, `${route} Inter document.fonts.check`).toBe(true);
+      expect(loaded.playfairCheck, `${route} Playfair document.fonts.check`).toBe(true);
+      expect(loaded.interFace, `${route} loaded Inter FontFace`).toBe(true);
+      expect(loaded.playfairFace, `${route} loaded Playfair FontFace`).toBe(true);
       expect(loaded.bodyWeight).toBe('400');
       expect(loaded.h1Weight).toBe('600');
       if (loaded.h3Weight !== null) expect(loaded.h3Weight).toBe('600');
@@ -931,7 +915,7 @@ test.describe('Home smoke — DD-HOME-22 typography', () => {
         ),
       );
       for (const family of renderedFonts) {
-        expect(family, `${route} rendered font-family: ${family}`).not.toMatch(/Inter|Playfair/);
+        expect(family, `${route} rendered font-family: ${family}`).not.toMatch(/Poppins/i);
       }
 
       // Licensing decision DD-HOME-22 §4.8: no HelveticaNeue binaries or
@@ -964,8 +948,8 @@ test.describe('Home smoke — DD-HOME-22 typography', () => {
       for (const [index, css] of bodies.entries()) {
         const declarations = css.match(/font-family\s*:\s*[^;}]+/gi) ?? [];
         for (const declaration of declarations) {
-          expect(declaration, `${label} ${index} must not declare Inter/Playfair`).not.toMatch(
-            /Inter|Playfair/i,
+          expect(declaration, `${label} ${index} must not declare Poppins`).not.toMatch(
+            /Poppins/i,
           );
         }
       }

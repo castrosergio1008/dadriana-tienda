@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import { getImageProps } from 'next/image';
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 
 import type { HeroSlide } from '@/lib/hero-slides';
@@ -68,7 +68,7 @@ export function HomeStage({ chrome, heroCopy, slides, children }: HomeStageProps
   const pauseOnPointerEnter = () => setHoverPaused(true);
   const resumeOnPointerLeave = () => setHoverPaused(false);
 
-  const pauseOnFocus = (_event: FocusEvent<HTMLElement>): void => {
+  const pauseOnFocus = (): void => {
     setFocusPaused(true);
   };
 
@@ -105,24 +105,49 @@ export function HomeStage({ chrome, heroCopy, slides, children }: HomeStageProps
               bitmaps so the image fills the slider without gaps or letterboxing. */}
           <div className="hero__media relative">
             <div className="hero__frame">
-              {slides.map((slide, index) => (
-                <div
-                  key={slide.id}
-                  className={`absolute inset-0 ${index === activeIndex ? 'opacity-100' : 'opacity-0'}`}
-                  aria-hidden={index === activeIndex ? undefined : true}
-                >
-                  <Image
-                    src={slide.src}
-                    alt={slide.alt}
-                    fill
-                    sizes="100vw"
-                    priority={index === 0}
-                    loading={index === 0 ? undefined : 'lazy'}
-                    decoding="async"
-                    className="object-cover"
-                  />
-                </div>
-              ))}
+              {slides.map((slide, index) => {
+                const common = {
+                  alt: slide.alt,
+                  fill: true as const,
+                  sizes: '100vw',
+                  className: 'object-cover',
+                  decoding: 'async' as const,
+                  priority: index === 0,
+                };
+
+                const {
+                  props: { srcSet: desktopSrcSet, ...desktopImg },
+                } = getImageProps({
+                  ...common,
+                  src: slide.src,
+                  ...(index === 0 ? {} : { loading: 'lazy' as const }),
+                });
+
+                const {
+                  props: { srcSet: mobileSrcSet },
+                } = getImageProps({
+                  ...common,
+                  src: slide.mobileSrc,
+                  ...(index === 0 ? {} : { loading: 'lazy' as const }),
+                });
+
+                return (
+                  <div
+                    key={slide.id}
+                    className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+                      index === activeIndex ? 'opacity-100' : 'opacity-0'
+                    }`}
+                    aria-hidden={index === activeIndex ? undefined : true}
+                  >
+                    <picture>
+                      <source media="(max-width: 767px)" srcSet={mobileSrcSet} />
+                      <source media="(min-width: 768px)" srcSet={desktopSrcSet} />
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img {...desktopImg} alt={slide.alt} />
+                    </picture>
+                  </div>
+                );
+              })}
             </div>
 
             <button
@@ -148,8 +173,10 @@ export function HomeStage({ chrome, heroCopy, slides, children }: HomeStageProps
             </button>
           </div>
 
-          <div className="mx-auto w-full max-w-[var(--content-max)] px-5 py-8 md:px-6 md:py-10 lg:px-8">
-            <div className="hero__copy mx-auto mt-8 max-w-2xl text-center">{heroCopy}</div>
+          <div className="bg-surface">
+            <div className="mx-auto w-full max-w-[var(--content-max)] px-5 py-12 md:px-6 md:py-16 lg:px-8 lg:py-20">
+              <div className="hero__copy max-w-2xl">{heroCopy}</div>
+            </div>
           </div>
         </section>
       </div>

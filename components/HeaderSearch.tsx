@@ -70,7 +70,7 @@ export function HeaderSearch() {
       method="get"
       role="search"
       data-search-ready={ready ? 'true' : 'false'}
-      className="order-2 ml-auto flex min-w-0 items-center gap-1 md:order-none md:ml-0"
+      className="flex min-w-0 items-center gap-1"
     >
       <div
         id="site-search-panel"

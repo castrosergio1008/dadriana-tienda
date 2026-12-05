@@ -59,22 +59,22 @@ const approvedSlides = [
   {
     source: 'hero-1.jpg',
     destination: 'public/slides/hero-1.jpg',
-    sha256: '59127cdadf561af0d9d4acdaa14e2601b471bb31b683aac538a9a0de89e15d45',
+    sha256: 'ca3743bd2f71277dacbce8981dcf20a4f6ce1e5e79bc8d0e2b24bcc825065a44',
   },
   {
     source: 'hero-2.jpg',
     destination: 'public/slides/hero-2.jpg',
-    sha256: '70b830e0c52e0e0b6712113ae79b9f34c6de01ce5317df7d5a9250387ca31836',
+    sha256: 'a82078603a5c67986c6c9004a4aa24c86cd6bce6b60bd8ff22983e3758423376',
   },
   {
     source: 'hero-3.jpg',
     destination: 'public/slides/hero-3.jpg',
-    sha256: 'c9c834c87e3037a638a2bc722b7c49d02cdacb8bba4942a02c4038e859886cbd',
+    sha256: 'fc32bd4f18cf9af382c9acc750570d6767b44b553a408a1db8cda21b70c50bf4',
   },
   {
     source: 'hero-4.jpg',
     destination: 'public/slides/hero-4.jpg',
-    sha256: 'd1931b2782e3e5546d8f273f38bc737b7d2cd7de811ae94c01b24a9063bcab48',
+    sha256: 'f2d8c2eb7e07722595ad5e65c5bb7a86325a0585ff1b30c2edbe52bd4337b4e7',
   },
 ] as const;
 

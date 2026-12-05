@@ -51,8 +51,9 @@ describe('loadHomeContent degradation', () => {
 
     expect(content).toEqual({
       hero: {
-        headline: 'Belleza para tu piel y tu cabello',
-        primaryCta: { label: 'Explorar piel', href: '/piel' },
+        headline: 'Tu belleza, nuestra inspiración.',
+        body: 'Descubre productos para cuidar tu piel y cabello con la calidad que mereces.',
+        primaryCta: { label: 'Explorar catálogo', href: '#categories-title' },
       },
       navigation: [
         { label: 'Piel', href: '/piel' },

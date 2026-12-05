@@ -17,22 +17,28 @@ export function ProductCard({ product }: ProductCardProps) {
   const localImage = product.image?.startsWith('/') ? product.image : undefined;
 
   return (
-    <article className="flex h-full w-72 shrink-0 flex-col overflow-hidden rounded-card border border-surface-alt bg-white shadow-soft">
+    <article className="group flex h-full w-72 shrink-0 flex-col overflow-hidden rounded-card border border-surface-alt bg-white shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(18,63,51,0.12)]">
       {localImage ? (
-        <div className="relative aspect-square w-full bg-surface-alt">
+        <div className="relative aspect-square w-full overflow-hidden bg-surface-alt">
           <Image
             src={localImage}
             alt={product.name}
             fill
             sizes="(min-width: 768px) 288px, 80vw"
-            className="object-cover"
+            className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
           />
         </div>
       ) : null}
 
       <div className="flex flex-1 flex-col gap-2 p-5">
-        {product.brand ? <p className="text-sm text-primary">{product.brand}</p> : null}
-        <h3 className="text-lg text-ink">{product.name}</h3>
+        {product.brand ? (
+          <p className="text-xs font-semibold uppercase tracking-[0.06em] text-primary">
+            {product.brand}
+          </p>
+        ) : null}
+        <h3 className="font-[family-name:var(--font-inter)] text-lg font-semibold leading-snug text-ink">
+          {product.name}
+        </h3>
         {product.priceLabel ? (
           <p className="font-semibold text-ink">{product.priceLabel}</p>
         ) : null}
@@ -43,7 +49,7 @@ export function ProductCard({ product }: ProductCardProps) {
         ) : null}
         <a
           href={`/productos/${product.slug}`}
-          className="mt-auto pt-4 font-semibold text-primary underline underline-offset-4"
+          className="mt-auto pt-4 font-semibold text-primary underline decoration-accent/60 underline-offset-4 transition-colors duration-200 hover:decoration-primary"
         >
           {product.linkLabel ?? 'Ver producto'}
         </a>

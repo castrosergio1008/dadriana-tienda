@@ -15,29 +15,37 @@ export function SiteFooter({ navigation, socials, legalLinks }: SiteFooterProps)
   const stores = navigation.filter((item) => STORE_HREFS.has(item.href));
 
   return (
-    <footer data-surface="light" className="border-t-2 border-primary bg-white text-ink">
+    <footer data-surface="dark" className="bg-ink text-white">
       <div className="mx-auto grid w-full max-w-[var(--content-max)] gap-10 px-5 py-14 sm:grid-cols-2 md:px-6 lg:grid-cols-3 lg:px-8">
         <div>
-          <Image
-            src="/brand/logo.png"
-            width={48}
-            height={48}
-            alt="D'Adriana Tienda"
-            className="block"
-          />
-          <p className="mt-4 max-w-xs border-t-2 border-accent pt-4 text-ink">
+          <div className="inline-flex rounded-card bg-white p-2">
+            <Image
+              src="/brand/logo.png"
+              width={52}
+              height={52}
+              alt="D'Adriana Tienda"
+              className="block"
+            />
+          </div>
+          <p className="mt-5 max-w-xs font-[family-name:var(--font-playfair)] text-xl leading-snug text-white">
             Belleza para tu piel y tu cabello
+          </p>
+          <div aria-hidden="true" className="mt-5 h-px w-14 bg-accent" />
+          <p className="mt-5 max-w-xs text-sm leading-relaxed text-white/80">
+            Cuidado de la piel y el cabello, con atención cercana y profesional.
           </p>
         </div>
 
         <div>
-          <h2 className="text-lg">Catálogo</h2>
-          <ul className="mt-4 grid gap-2">
+          <h2 className="font-[family-name:var(--font-inter)] text-sm font-semibold uppercase tracking-[0.14em] text-accent-soft">
+            Catálogo
+          </h2>
+          <ul className="mt-5 grid gap-3">
             {catalog.map((item) => (
               <li key={item.href}>
                 <a
                   href={item.href}
-                  className="rounded-small text-ink hover:text-ink hover:underline hover:decoration-2 hover:underline-offset-4 hover:decoration-accent-dark"
+                  className="rounded-small text-sm text-white/90 transition-colors duration-200 hover:text-white hover:underline hover:decoration-accent hover:underline-offset-4"
                 >
                   {item.label}
                 </a>
@@ -47,36 +55,43 @@ export function SiteFooter({ navigation, socials, legalLinks }: SiteFooterProps)
         </div>
 
         <div>
-          <h2 className="text-lg">Tienda y contacto</h2>
-          <ul className="mt-4 grid gap-2">
+          <h2 className="font-[family-name:var(--font-inter)] text-sm font-semibold uppercase tracking-[0.14em] text-accent-soft">
+            Tienda y contacto
+          </h2>
+          <ul className="mt-5 grid gap-3">
             {stores.map((item) => (
               <li key={item.href}>
                 <a
                   href={item.href}
-                  className="rounded-small text-ink hover:text-ink hover:underline hover:decoration-2 hover:underline-offset-4 hover:decoration-accent-dark"
+                  className="rounded-small text-sm text-white/90 transition-colors duration-200 hover:text-white hover:underline hover:decoration-accent hover:underline-offset-4"
                 >
                   {item.label}
                 </a>
               </li>
             ))}
             <li>
-              <a href="/buscar" className="rounded-small text-ink hover:text-ink hover:underline hover:decoration-2 hover:underline-offset-4 hover:decoration-accent-dark">
+              <a
+                href="/buscar"
+                className="rounded-small text-sm text-white/90 transition-colors duration-200 hover:text-white hover:underline hover:decoration-accent hover:underline-offset-4"
+              >
                 Buscar
               </a>
             </li>
           </ul>
 
           {socials.length > 0 ? (
-            <div className="mt-6">
-              <h3 className="text-sm font-semibold text-ink underline decoration-2 underline-offset-4 decoration-accent-dark">Redes</h3>
-              <ul className="mt-2 grid gap-2">
+            <div className="mt-8">
+              <h3 className="font-[family-name:var(--font-inter)] text-sm font-semibold uppercase tracking-[0.14em] text-accent-soft">
+                Redes
+              </h3>
+              <ul className="mt-4 grid gap-3">
                 {socials.map((item) => (
                   <li key={item.url}>
                     <a
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="rounded-small text-ink hover:text-ink hover:underline hover:decoration-2 hover:underline-offset-4 hover:decoration-accent-dark"
+                      className="rounded-small text-sm text-white/90 transition-colors duration-200 hover:text-white hover:underline hover:decoration-accent hover:underline-offset-4"
                     >
                       {item.label}
                       <span className="sr-only"> (se abre en una pestaña nueva)</span>
@@ -88,14 +103,16 @@ export function SiteFooter({ navigation, socials, legalLinks }: SiteFooterProps)
           ) : null}
 
           {legalLinks.length > 0 ? (
-            <div className="mt-6">
-              <h3 className="text-sm font-semibold text-ink underline decoration-2 underline-offset-4 decoration-accent-dark">Legales</h3>
-              <ul className="mt-2 grid gap-2">
+            <div className="mt-8">
+              <h3 className="font-[family-name:var(--font-inter)] text-sm font-semibold uppercase tracking-[0.14em] text-accent-soft">
+                Legales
+              </h3>
+              <ul className="mt-4 grid gap-3">
                 {legalLinks.map((item) => (
                   <li key={item.href}>
                     <a
                       href={item.href}
-                      className="rounded-small text-ink hover:text-ink hover:underline hover:decoration-2 hover:underline-offset-4 hover:decoration-accent-dark"
+                      className="rounded-small text-sm text-white/90 transition-colors duration-200 hover:text-white hover:underline hover:decoration-accent hover:underline-offset-4"
                     >
                       {item.label}
                     </a>
@@ -104,6 +121,12 @@ export function SiteFooter({ navigation, socials, legalLinks }: SiteFooterProps)
               </ul>
             </div>
           ) : null}
+        </div>
+      </div>
+      <div className="border-t border-white/15">
+        <div className="mx-auto flex w-full max-w-[var(--content-max)] flex-col gap-2 px-5 py-5 text-xs text-white/70 md:flex-row md:items-center md:justify-between md:px-6 lg:px-8">
+          <p>© {new Date().getFullYear()} D&apos;Adriana Tienda. Todos los derechos reservados.</p>
+          <p className="tracking-[0.04em] text-accent-soft/90">Belleza y cuidado personal</p>
         </div>
       </div>
     </footer>
