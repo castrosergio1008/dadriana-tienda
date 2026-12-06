@@ -118,6 +118,8 @@ Ambas son gratuitas en Google Fonts.
 - Máximo **2 fuentes** y 2 o 3 pesos (regular, medio, negrita) para que el sitio cargue rápido.
 - Interlineado del texto: 1.5 a 1.7.
 
+> **Nota de sustitución aprobada (5-dic-2026 · DD-HOME-31, aprobada por el Comandante).** Por pedido del cliente, la tipografía operativa de la app pasa a **Marcellus** (titulares, peso 400) + **Jost** (texto, UI, botones y *eyebrows*; 400/500/600), siguiendo la referencia tipográfica de `bellskin.com`. Esta sustitución **solo afecta a la tipografía**: la paleta verde/dorada, el logo, el layout, las secciones y el copy de esta guía quedan intactos. No se adopta Cabin como tercera familia (máximo 2 fuentes, §3.5). Las tablas de esta sección se conservan como insumo histórico hasta que el diseñador actualice la guía. Ver `docs/02-arquitectura/design-doc-home.md` §18 (DD-HOME-31).
+
 ---
 
 ## 4. Componentes de interfaz

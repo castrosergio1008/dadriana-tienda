@@ -1,6 +1,8 @@
 import Image from 'next/image';
 import type { HomeContent } from '@/lib/home-content';
 
+import { SocialIcon } from './SocialIcon';
+
 type SiteFooterProps = {
   navigation: HomeContent['navigation'];
   socials: HomeContent['socials'];
@@ -27,7 +29,7 @@ export function SiteFooter({ navigation, socials, legalLinks }: SiteFooterProps)
               className="block"
             />
           </div>
-          <p className="mt-5 max-w-xs font-[family-name:var(--font-playfair)] text-xl leading-snug text-white">
+          <p className="mt-5 max-w-xs font-[family-name:var(--font-serif)] text-xl leading-snug text-white">
             Belleza para tu piel y tu cabello
           </p>
           <div aria-hidden="true" className="mt-5 h-px w-14 bg-accent" />
@@ -37,7 +39,7 @@ export function SiteFooter({ navigation, socials, legalLinks }: SiteFooterProps)
         </div>
 
         <div>
-          <h2 className="font-[family-name:var(--font-inter)] text-sm font-semibold uppercase tracking-[0.14em] text-accent-soft">
+          <h2 className="font-[family-name:var(--font-sans)] text-sm font-semibold uppercase tracking-[0.14em] text-accent-soft">
             Catálogo
           </h2>
           <ul className="mt-5 grid gap-3">
@@ -55,7 +57,7 @@ export function SiteFooter({ navigation, socials, legalLinks }: SiteFooterProps)
         </div>
 
         <div>
-          <h2 className="font-[family-name:var(--font-inter)] text-sm font-semibold uppercase tracking-[0.14em] text-accent-soft">
+          <h2 className="font-[family-name:var(--font-sans)] text-sm font-semibold uppercase tracking-[0.14em] text-accent-soft">
             Tienda y contacto
           </h2>
           <ul className="mt-5 grid gap-3">
@@ -81,7 +83,7 @@ export function SiteFooter({ navigation, socials, legalLinks }: SiteFooterProps)
 
           {socials.length > 0 ? (
             <div className="mt-8">
-              <h3 className="font-[family-name:var(--font-inter)] text-sm font-semibold uppercase tracking-[0.14em] text-accent-soft">
+              <h3 className="font-[family-name:var(--font-sans)] text-sm font-semibold uppercase tracking-[0.14em] text-accent-soft">
                 Redes
               </h3>
               <ul className="mt-4 grid gap-3">
@@ -91,8 +93,9 @@ export function SiteFooter({ navigation, socials, legalLinks }: SiteFooterProps)
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="rounded-small text-sm text-white/90 transition-colors duration-200 hover:text-white hover:underline hover:decoration-accent hover:underline-offset-4"
+                      className="group inline-flex items-center gap-2 rounded-small text-sm text-white/90 transition-colors duration-200 hover:text-white hover:underline hover:decoration-accent hover:underline-offset-4"
                     >
+                      <SocialIcon provider={item.label} className="h-4 w-4 text-accent-soft" />
                       {item.label}
                       <span className="sr-only"> (se abre en una pestaña nueva)</span>
                     </a>
@@ -104,7 +107,7 @@ export function SiteFooter({ navigation, socials, legalLinks }: SiteFooterProps)
 
           {legalLinks.length > 0 ? (
             <div className="mt-8">
-              <h3 className="font-[family-name:var(--font-inter)] text-sm font-semibold uppercase tracking-[0.14em] text-accent-soft">
+              <h3 className="font-[family-name:var(--font-sans)] text-sm font-semibold uppercase tracking-[0.14em] text-accent-soft">
                 Legales
               </h3>
               <ul className="mt-4 grid gap-3">

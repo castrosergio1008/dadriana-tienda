@@ -15,7 +15,7 @@ export function BrandStrip() {
           </p>
           <h2
             id="brands-title"
-            className="mt-3 font-[family-name:var(--font-playfair)] text-3xl text-ink md:text-4xl"
+            className="mt-3 font-[family-name:var(--font-serif)] text-3xl text-ink md:text-4xl"
           >
             Las marcas que acompañan tu belleza
           </h2>
@@ -26,7 +26,7 @@ export function BrandStrip() {
           {BRANDS.map((brand) => (
             <li key={brand}>
               <div className="flex min-h-[88px] items-center justify-center rounded-card border border-surface-alt bg-surface px-6 py-5 text-center">
-                <span className="font-[family-name:var(--font-playfair)] text-lg font-medium text-ink/85 md:text-xl">
+                <span className="font-[family-name:var(--font-serif)] text-lg text-ink/85 md:text-xl">
                   {brand}
                 </span>
               </div>

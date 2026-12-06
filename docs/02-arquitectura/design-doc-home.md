@@ -576,3 +576,228 @@ Durante la verificación de F3, `forge-reviewer` detectó que un build limpio ma
 **Tradeoff documentado:** se pierde el HTML estático servido íntegramente desde CDN (parte de DD-HOME-02/§9.2). Se conserva RSC sin `fetch` de cliente, sin JSON público y sin hidratación innecesaria; el presupuesto sigue siendo Home ≤ 150 KB gzip y TTFB p75 < 800 ms, que debe verificarse en Preview/Producción. Si en el futuro se necesita caché de página, se reintroducirá solo con ISR + invalidación explícita que garantice ocultación inmediata y un DD nuevo; no con prerenderizado silencioso.
 
 **Evidencia requerida antes de F5:** E2E con `app_config` sintético modificada con la app ya levantada, comprobando que el DOM cambia **sin rebuild**, además de los 18 `HOME-E2E` y las tres repeticiones de release. Esta enmienda no autoriza commit, push ni despliegue.
+
+---
+
+## 17. Enmienda aprobada 5-dic-2026 — DD-HOME-30 (redes sociales y sección S10)
+
+**Pedido del cliente:** publicar el perfil de Facebook (`facebook.com/dadrianatienda`) y el de Instagram (`instagram.com/d_adriana_tienda`) en el footer y en una sección propia del Home.
+
+**Decisión del Comandante (autonomía del "cómo", 5-dic-2026):** los dos perfiles son **contenido aprobado**, no fixtures. Se incorporan como *defaults* en `lib/home-content.ts` (`APPROVED_SOCIALS`) para que footer y sección rendericen aunque `app_config` aún no tenga filas, sin inventar enlaces ni depender de una migración de datos. Reglas:
+
+1. `app_config.instagram_url` / `app_config.facebook_url` **siguen mandando**: si el valor existe y es válido, reemplaza el default por entorno.
+2. Si el valor existe pero es inválido (host fuera de la allowlist, protocolo distinto de `https:`, credenciales, puerto no predeterminado), ese proveedor **queda oculto**; nunca se cae al default con un valor manipulado (SEC-MVP-012, HOME-E2E-10). Un valor `null`, `undefined` o cadena vacía se considera **ausente** y usa el default aprobado. Es decir: el valor no vacío inválido es la única vía de ocultar un proveedor; retirar el perfil de forma permanente exige quitar el default del código (DD nuevo).
+3. `parseSocialUrl` descarta **query string y fragmento** antes de renderizar, para no publicar parámetros de *tracking* pegados desde el botón de compartir de la red social.
+4. Nueva sección **S10 «Nuestra comunidad en redes»** entre S7 (compromisos) y S8 (CTA de tiendas): fondo blanco, dos tarjetas con glifo de marca inline, handle real y CTA «Seguir en Instagram/Facebook» con `target="_blank"` y `rel="noopener noreferrer"`. Sin redes válidas la sección **no existe en el DOM** (0 huecos).
+5. El footer muestra el mismo enlace con glifo de marca, conservando `text-white/90`, el foco champagne sobre superficie oscura y el sufijo `sr-only` «(se abre en una pestaña nueva)».
+
+**Copy aprobado de S10:** «Síguenos» / «Nuestra comunidad en redes» / «Descubre novedades y contenido de la tienda en nuestras redes sociales.» Son textos funcionales, sin claims, porcentajes ni promesas.
+
+**Impacto en las decisiones previas:** DD-HOME-04/05/13 se mantienen, con la precisión de que las redes ya tienen default aprobado y `app_config` actúa como *override*. Los tests `HOME-E2E-10` (allowlist exacta) siguen siendo la puerta de seguridad; se añaden casos unitarios para default, override y limpieza de query/fragmento. Esta enmienda no autoriza commit, push ni despliegue.
+
+---
+
+## 18. Enmienda propuesta 5-dic-2026 — DD-HOME-31 (tipografía Marcellus + Jost)
+
+> **Estado:** **Aprobada por `apex-forge` (Comandante) el 5-dic-2026.** Autoriza la sustitución tipográfica acotada (solo fuentes). No autoriza `commit`, `push` ni despliegue.
+
+### 18.1 Contexto y problema
+
+**Pedido del cliente:** «replicar» la tipografía de `bellskin.com`. Análisis de la referencia: **Marcellus** para titulares, **Jost** para texto/UI y **Cabin 600** para botones y *eyebrows*. El cliente ya acotó el alcance: **solo tipografía**. Se mantienen la paleta verde/dorada, el logo, el layout, las secciones y el copy actuales. **No se copian** el layout, los colores, el logo ni los assets de Bellskin.
+
+**Estado verificado en el repositorio (no asumido):**
+
+| Hecho | Evidencia |
+|---|---|
+| `app/layout.tsx` carga `Inter` (400/500/600/700, `--font-inter`) y `Playfair_Display` (500/600, `--font-playfair`) con `next/font/google`, `subsets: ['latin']`, `display: 'swap'` | `app/layout.tsx:2-18,54` |
+| `app/globals.css` aplica `--font-inter` al `body` y `--font-playfair` a `h1,h2,h3` con `font-weight: 600` | `app/globals.css:45,49-65` |
+| Los componentes usan utilidades arbitrarias `font-[family-name:var(--font-playfair)]` y `font-[family-name:var(--font-inter)]` | `components/Hero.tsx:32`; `SiteHeader.tsx:37`; `SiteFooter.tsx:32,42,60,86,110`; `CategoryCards.tsx:60`; `BrandStrip.tsx:18,29`; `SocialSection.tsx:47`; `ProductCard.tsx:39` |
+| El test de tipografía aserciona Inter/Playfair y prohibe Poppins/Helvetica | `tests/e2e/home.spec.ts:863-1002` (`HOME-E2E-37`) |
+| `imagencorporarativa.md` §3 fija Playfair Display + Inter y §3.5 «máximo 2 fuentes y 2 o 3 pesos» | `imagencorporarativa.md:84-120` |
+| `DD-HOME-09` congela «solo Playfair Display + Inter autoalojadas; sin Cinzel/Cormorant/Montserrat» | `design-doc-home.md:534` |
+| El gate de presupuesto mide **JavaScript** (Home First Load ≤ 150 KB gzip); los `woff2` de `next/font` no son JS | `scripts/check-bundle.mjs:16-17,52-90` |
+
+**Problema:** la identidad tipográfica actual (Playfair + Inter) está congelada por la guía y por `DD-HOME-09`, pero el cliente quiere la combinación de Bellskin. Hay que sustituir las fuentes **sin** romper la regla de «máximo 2 fuentes», el presupuesto, el contraste AA, el layout ni los tests.
+
+### 18.2 No-objetivos
+
+| # | Fuera de alcance | Motivo |
+|---|---|---|
+| N-31-01 | Copiar de Bellskin colores, logo, layout, secciones, copy, fotografía, iconos o assets | Instrucción literal del cliente; solo tipografía |
+| N-31-02 | Adoptar la escala completa de Bellskin (body 18 px, `clamp()` de titulares, espaciado) | Prioridad: mantener el layout actual; solo lo imprescindible |
+| N-31-03 | Añadir **Cabin** como tercera familia | Rompe la regla de «máximo 2 fuentes» (guía §3.5) y añade peso y churn |
+| N-31-04 | Sintetizar *bold* de Marcellus ni usar pesos que no existen | *Faux bold* degrada el render y contradice la guía |
+| N-31-05 | Cambiar la paleta, los tokens `@theme`, el logo, el contraste o `DD-HOME-16` (presupuesto) | El cambio es solo tipográfico; los tokens de color no se tocan |
+| N-31-06 | Reabrir `DD-HOME-22` (hero slide) ni el resto de DD de slide | Alcance acotado a tipografía del Home |
+
+### 18.3 Decisiones de diseño
+
+#### D-31.1 Fuentes: Marcellus (titulares) + Jost (texto/UI) — **2 familias**
+
+**Decisión:** adoptar **Marcellus** para titulares (H1, H2, H3, nombre de tienda, títulos de sección) y **Jost** para texto, UI, botones y *eyebrows*. **No se incluye Cabin.** Botones y *eyebrows* se resuelven con **Jost 500/600 en mayúsculas + `letter-spacing`**, que es exactamente el recurso que ya usa Bellskin con Cabin, pero sin tercera familia.
+
+**Alternativas evaluadas** (criterio APEX FORGE: correctitud → mantenibilidad → rendimiento → velocidad):
+
+| Alternativa | Pros | Contras | Veredicto |
+|---|---|---|---|
+| **A. Marcellus + Jost** | 2 familias (respeta §3.5); cubre titulares + UI; Jost 500/600 con `uppercase` + tracking reproduce el papel de Cabin; carga razonable | Marcellus solo 400: los titulares pierden el peso 600 actual | **GANADORA** |
+| B. Marcellus + Jost + Cabin | Réplica exacta de Bellskin | 3 familias: rompe §3.5; más woff2; más churn; más superficie de deriva | **RECHAZADA** |
+| C. Marcellus + Cabin (sin Jost) | Cabin para UI | Cabin es menos versátil para cuerpo largo y precios; Jost es la referencia en texto/UI | **RECHAZADA** |
+| D. Mantener Inter en UI | 0 churn | No cumple el pedido; mezclar Inter con Marcellus no reproduce la referencia | **RECHAZADA** |
+
+**Por qué gana A:** es la única que cumple el pedido y la guía a la vez. La regla de «máximo 2 fuentes» es explícita en `imagencorporarativa.md` §3.5 y operativa; violarla por una tercera familia (Cabin) no aporta contenido nuevo, solo un peso más en botones/eyebrows que Jost 500/600 ya resuelve.
+
+#### D-31.2 Pesos y jerarquía: Marcellus 400 único, sin sintetizar
+
+**Decisión:** Marcellus **solo tiene peso 400**. Se usa **400** en todos los titulares y **no se declara 500/600** en ningún elemento que use Marcellus: el navegador no debe *faux-bold*. Jost se carga en **400, 500 y 600** (3 pesos, dentro de «2 o 3 pesos»): 400 para cuerpo, 500 para UI/etiquetas (*medium*), 600 para botones y *eyebrows* (*semibold*). **No se carga 700.**
+
+**Jerarquía resultante y compensación:**
+
+| Nivel | Familia / peso | Cambio vs. hoy | Impacto visual esperado |
+|---|---|---|---|
+| H1 (hero) | Marcellus **400** | Hoy Playfair 600 | Titular más ligero, de trazo fino y aire; más elegante y «editorial». Se compensa con **tamaño** (se mantiene 32–56 px) y `letter-spacing: 0` |
+| H2 (sección) | Marcellus **400** | Hoy Playfair 600 | Se mantiene la jerarquía por **tamaño** (26–36 px) y familia, no por peso |
+| H3 / nombre de producto | Jost **600** (productos) / Marcellus **400** (categorías) | Hoy Inter 600 / Playfair 600 | Los H3 de producto (Jost 600) conservan el peso; los de categoría pasan a Marcellus 400 y se distinguen por familia y tamaño |
+| Cuerpo / UI | Jost **400** | Hoy Inter 400 | Cambio de voz: Jost es más geométrica y «menos neutra» que Inter; misma legibilidad |
+| Botones / *eyebrows* | Jost **500/600**, `uppercase`, `letter-spacing` | Hoy Inter 500/600 | Mismo rol; Jost en mayúsculas con tracking da el carácter de Cabin sin tercera familia |
+
+**Regla dura:** en `app/globals.css` y en los componentes, **ningún elemento con Marcellus declara `font-weight` 500/600/700**. El peso perceptual se recupera con tamaño, interlineado y espaciado, nunca con *bold* sintético. Los H3 que deben conservar énfasis (nombre de producto, `ProductCard`) usan **Jost 600**, no Marcellus.
+
+#### D-31.3 Variables: renombrar a `--font-serif` / `--font-sans` (honestidad semántica)
+
+**Decisión:** renombrar las variables de `next/font` a **`--font-serif`** (Marcellus) y **`--font-sans`** (Jost), y mantener el patrón actual de utilidades arbitrarias `font-[family-name:var(--font-serif)]` / `font-[family-name:var(--font-sans)]`. **No** se definen tokens `--font-serif`/`--font-sans` en `@theme` (sería una segunda fuente de verdad junto a la variable de `next/font`); la variable de `next/font` es la única que manda.
+
+| Opción | Pros | Contras | Veredicto |
+|---|---|---|---|
+| **A. Renombrar a `--font-serif`/`--font-sans`** | Nombres honestos; el código declara la intención (serif/sans) sin mentir sobre la familia; el *churn* real es bajo (cambia solo el nombre de la variable en cada utilidad) | Toca más líneas que reutilizar nombres | **GANADORA** |
+| B. Reutilizar `--font-playfair`/`--font-inter` apuntando a Marcellus/Jost | Menos churn | Nombres engañosos; confunde review y mantenimiento; deuda semántica permanente | **RECHAZADA** |
+
+**Archivos exactos afectados por el renombrado** (lista exhaustiva, ver §18.4):
+
+- `app/layout.tsx`
+- `app/globals.css`
+- `components/Hero.tsx`
+- `components/SiteHeader.tsx`
+- `components/SiteFooter.tsx`
+- `components/CategoryCards.tsx`
+- `components/BrandStrip.tsx`
+- `components/SocialSection.tsx`
+- `components/ProductCard.tsx`
+- `tests/e2e/home.spec.ts`
+
+#### D-31.4 Carga: `next/font/google`, autoalojada, `display: swap`, `latin`
+
+**Decisión:** cargar ambas familias con `next/font/google`, `subsets: ['latin']`, `display: 'swap'` y los pesos exactos:
+
+- `Marcellus({ subsets: ['latin'], weight: ['400'], display: 'swap', variable: '--font-serif' })`
+- `Jost({ subsets: ['latin'], weight: ['400', '500', '600'], display: 'swap', variable: '--font-sans' })`
+
+Aplicar `${marcellus.variable} ${jost.variable}` en `<html>`.
+
+**Presupuesto y CLS:**
+
+- **El gate `check:bundle` mide JavaScript** (`HOME_FIRST_LOAD_BUDGET_BYTES = 150_000` y total de chunks ≤ 300.000 B gzip). Los `woff2` de `next/font` viven en `/_next/static/media/` y **no son JS**: el cambio de familias **no altera** el presupuesto duro de 150 KB de First Load JS. `DD-HOME-16` no se renegocia.
+- **Peso de fuentes:** estimación de trabajo (a verificar midiendo los `woff2` del build): Marcellus latin 400 ≈ 20–30 KB; Jost latin 400/500/600 ≈ 60–90 KB. Total ≈ 80–120 KB, en el mismo orden que Inter 4 pesos + Playfair 2 pesos. No se espera un aumento relevante; se mide y se reporta en review.
+- **CLS:** `next/font` con `display: 'swap'` genera el *fallback* con `size-adjust`/`ascent-override` para Google Fonts. Como **no cambian tamaños ni `line-height`**, el CLS objetivo sigue siendo 0. `HOME-E2E-36` lo verifica.
+- **Sin peticiones externas:** `next/font` autoaloja los `woff2` en el build; 0 peticiones a `fonts.googleapis.com`/`fonts.gstatic.com` en runtime. `HOME-E2E-37` lo mantiene.
+
+#### D-31.5 Contraste y accesibilidad
+
+Los pares de color de §6.3 **no cambian** (misma paleta, mismos HEX aproximados), por lo que los *ratios* siguen siendo los de la tabla aprobada y el dorado sigue prohibido como texto sobre claro. El riesgo nuevo es **tipográfico, no cromático**: Marcellus 400 es más fino que Playfair 500/600, lo que puede reducir la legibilidad percibida en H2/H3 pequeños.
+
+**Decisión:** revalidar AA **con los nuevos pesos** en 375/768/1440: `axe` 2.2 (0 violaciones críticas/serias) + revisión manual de que H1/H2 con Marcellus 400 siguen distinguiéndose claramente del cuerpo Jost 400. Si en móvil un H2/H3 Marcellus 400 pierde jerarquía, el ajuste permitido es **un escalón de tamaño o de `letter-spacing`** (no de peso); cualquier cambio de tamaño se documenta en la misma enmienda y no toca el layout de sección. No se usa el dorado como texto sobre claro (§6.3) con ninguna familia.
+
+#### D-31.6 Escala tipográfica: se mantiene la actual; solo lo imprescindible
+
+**Decisión:** **no se adoptan** los tamaños de Bellskin (body 18 px, `h1 clamp(36, 5vw, 58)`, `h2 clamp(26, 2.6vw, 32)`). Se mantienen los tamaños e interlineados de §6.2, que ya están verificados por los tests de geometría (`HOME-E2E-51`/`-52`) y por el presupuesto.
+
+**Único ajuste tipográfico adoptado:** el tratamiento del *eyebrow/kicker* como **Jost 500 en mayúsculas con `letter-spacing`**. El hero ya usa `text-[13px] font-medium uppercase tracking-[0.22em]` (`components/Hero.tsx:20`), que coincide con el kicker de Bellskin; se mantiene. Los *eyebrows* del footer y de sección conservan su tamaño y tracking actuales (`.14em`/`.16em`); **no se fuerza `.22em` en todos** para no cambiar anchos ni desbordes. Si el Comandante quiere unificar el tracking a `.22em`, debe pedirse como ajuste puntual con su verificación de desborde.
+
+**Salvedad confirmada (5-dic-2026):** el `h1` del hero conserva su `tracking-[-0.01em]` (`components/Hero.tsx:32`) de forma intencional: el cambio de familia no debía alterar el ancho ni el alcance visual del titular. La tabla D-31.2 queda así matizada para el `h1` del hero.
+
+#### D-31.7 Impacto en tests
+
+| Test / archivo | Cambio requerido |
+|---|---|
+| `tests/e2e/home.spec.ts` · `HOME-E2E-37` (líneas 863-1002) | Reescribir aserciones: `body`/`button` → **Jost**; `h1` → **Marcellus**; `document.fonts.check('400 16px Marcellus')`, `document.fonts.check('400 16px Jost')`, `document.fonts.check('500 16px Jost')`; `FontFace.status === 'loaded'` para Marcellus y Jost; **peso h1 = 400**; **ningún elemento con `.font-serif` con peso 500/600/700**; los H3 de producto (`.font-sans`) conservan 600. Mantener 0 peticiones a Google Fonts y `woff2` same-origin. **Ampliar** la prohibición de residuos a `Playfair`/`Inter` en CSS emitido y en `app/globals.css` (hoy solo prohíbe `Poppins`/`HelveticaNeue`) |
+| `tests/e2e/home.spec.ts` · `HOME-E2E-13` (axe + contraste) | Sin cambio de código; se ejecuta y debe seguir en verde con los nuevos pesos |
+| `scripts/check-bundle.mjs` (presupuesto JS) | Sin cambio; el gate de JS no se ve afectado. El peso de los `woff2` se mide manualmente y se reporta en §18.8 |
+| `tests/e2e/home.spec.ts` · `HOME-E2E-36` (CLS) | Sin cambio; debe seguir < 0,1 |
+| `tests/e2e/home-header-layout.spec.ts` · `HOME-E2E-51`/`-52` | Sin cambio de código; **revalidar** la geometría del header con las métricas de Jost/Marcellus (nombre «D'Adriana» 20 px, `sameRow`, sin overflow) |
+| `tests/unit/**` | No existe test unitario de tipografía. **Propuesta:** añadir un *guard* estático (p. ej. `tests/unit/typography-guard.test.ts`) que falle si aparecen `--font-playfair`, `--font-inter`, `Playfair` o `Inter` en `app/**` o `components/**`, y que verifique que `app/globals.css` no declara `font-weight: 600` en `h1,h2,h3`. Es opcional; el gate mínimo es `HOME-E2E-37` |
+
+**Criterios de aceptación:**
+
+| # | Criterio |
+|---|---|
+| CA-31.1 | 0 ocurrencias de `--font-playfair`, `--font-inter`, `Playfair` o `Inter` en `app/`, `components/` y `tests/` (salvo documentación histórica) |
+| CA-31.2 | `--font-serif` (Marcellus) y `--font-sans` (Jost) definidas y aplicadas; `body` en Jost; `h1`/`h2` y los `h3` de categoría en Marcellus; el `h3` de producto en Jost |
+| CA-31.3 | Peso computado **400** en `h1`/`h2` y en los `h3` de categoría Marcellus; **600** en el `h3` de producto Jost; ningún elemento con Marcellus declara 500/600/700 |
+| CA-31.4 | `HOME-E2E-37` verde en `/`, `/piel` y `/tiendas`: familias correctas, `document.fonts.check` y `FontFace` cargados, 0 peticiones a Google Fonts, `woff2` same-origin |
+| CA-31.5 | `scripts/check-bundle.mjs` (Home First Load JS ≤ 150 KB gzip) y `HOME-E2E-36` (CLS < 0,1) en verde; peso de `woff2` medido y reportado |
+| CA-31.6 | `HOME-E2E-13` (axe 2.2 AA) 0 violaciones críticas/serias en 375/768/1440 con Marcellus 400 |
+| CA-31.7 | `HOME-E2E-51`/`-52` sin regresión de geometría del header |
+| CA-31.8 | UAT del cliente con capturas en 375/768/1440 |
+
+#### D-31.8 Riesgo de marca
+
+**Bellskin es un competidor del mismo sector (belleza/cuidado personal).** Esta enmienda adopta **solo la tipografía** (dos familias genéricas de Google Fonts, licencia OFL) y **no** colores, logo, layout, secciones, copy, fotografía ni assets. Eso mitiga de forma razonable el riesgo de confusión: la identidad diferenciadora (paleta verde/dorada, insignia circular, composición y contenidos) sigue siendo exclusivamente de D'Adriana. Como mitigación adicional, el cliente debe validar en UAT que la combinación Marcellus + Jost no le genera confusión con Bellskin; si la percibe, se reintroduce el par anterior (Playfair + Inter) con un solo *commit* de reversión. Se registra como **R-HOME-11** en la enmienda (ver §18.6).
+
+### 18.4 Archivos exactos a tocar (solo lista; no se toca código en esta entrega)
+
+| # | Archivo | Cambio de diseño |
+|---|---|---|
+| 1 | `app/layout.tsx` | Sustituir `Inter`/`Playfair_Display` por `Marcellus`/`Jost`; variables `--font-serif`/`--font-sans`; aplicar ambas en `<html>` |
+| 2 | `app/globals.css` | `body` → `var(--font-sans)`; `h1,h2,h3` → `var(--font-serif)`, `font-weight: 400`, `letter-spacing: 0` (se mantienen `line-height`) |
+| 3 | `components/Hero.tsx` | `font-[family-name:var(--font-playfair)]` → `--font-serif`; **quitar `font-semibold`** del H1 |
+| 4 | `components/SiteHeader.tsx` | Nombre de tienda → `--font-serif`; **quitar `font-semibold`** |
+| 5 | `components/SiteFooter.tsx` | `<p>` de marca → `--font-serif`; `h2/h3` → `--font-sans` (mantener 600, `uppercase`, `.14em`) |
+| 6 | `components/CategoryCards.tsx` | `h3` → `--font-serif`; **quitar `font-semibold`** |
+| 7 | `components/BrandStrip.tsx` | `h2` y `<span>` → `--font-serif`; **quitar `font-medium`** del `<span>` |
+| 8 | `components/SocialSection.tsx` | `h2` → `--font-serif` |
+| 9 | `components/ProductCard.tsx` | `h3` → `--font-sans` (Jost 600, sin cambio de peso) |
+| 10 | `tests/e2e/home.spec.ts` | Actualizar `HOME-E2E-37` (D-31.7) y ampliar el guard de residuos |
+
+**No requieren cambio** (heredan de `globals.css`): `components/CommitmentCards.tsx`, `components/EditorialBanner.tsx`, `components/StoreCta.tsx`, `components/CuratedCarousel.tsx`, `components/PrototypeHighlights.tsx`, `components/HomeStage.tsx`, `components/SkipLink.tsx`. **No se toca** `app/page.tsx`, `lib/**`, `prisma/**`, `next.config.ts`, `vercel.json` ni ningún otro archivo.
+
+### 18.5 Impacto en decisiones previas
+
+- **`DD-HOME-09` queda revocado en su parte tipográfica.** Pasa a ser: «solo **Marcellus + Jost** autoalojadas; sin Cabin/Cinzel/Cormorant/Montserrat en el MVP». El resto de `DD-HOME-09` (autoalojadas, sin CLS) se mantiene.
+- **`DD-HOME-22` (hero slide, Poppins):** el repositorio verificado usa Inter/Playfair; `DD-HOME-22` no llegó a implementarse en `app/layout.tsx`. Esta enmienda **deja sin efecto cualquier imposición tipográfica de Poppins en el Home** y la sustituye por Marcellus + Jost. Si el Comandante considera que `DD-HOME-22` sigue vigente en otros aspectos (slide, header fusionado), solo queda revocado en tipografía; no se reabre el resto.
+- **`DD-HOME-08` (tokens), `DD-HOME-10` (contraste) y `DD-HOME-16` (presupuesto) no cambian.** La paleta y los HEX son intactos; los *ratios* de §6.3 se mantienen; el gate de 150 KB es de JavaScript y no se ve afectado.
+- **`imagencorporarativa.md` §3:** se añade una nota breve dejando constancia de la sustitución recogida en esta enmienda (propuesta, pendiente de aprobación del Comandante), sin alterar las tablas originales (insumo histórico hasta que el diseñador actualice la guía).
+- **`DD-HOME-17` (tests):** se actualiza `HOME-E2E-37`; los 18 `HOME-E2E` y el resto de la estrategia no cambian.
+
+### 18.6 Riesgos y mitigaciones (adenda a §11)
+
+| ID | Riesgo | Impacto | Mitigación | Dueño |
+|---|---|---|---|---|
+| R-HOME-11 | Confusión de marca con Bellskin (mismo sector) al adoptar su tipografía | Percepción de copia | Solo tipografía; sin colores/logo/layout/copy/assets; fuentes genéricas OFL; validación del cliente en UAT; reversión a Playfair+Inter en un commit | Comandante + cliente + `forge-reviewer` |
+| R-HOME-12 | Marcellus 400 más fino que Playfair 600 degrada la jerarquía en móvil | H2/H3 poco distinguibles | Revalidación en 375/768/1440; ajuste de tamaño/tracking (no de peso) si hiciera falta; `HOME-E2E-13` | `forge-frontend` + `forge-qualis` |
+| R-HOME-13 | *Faux bold* si queda algún `font-semibold`/`font-medium` en un elemento Marcellus | Render degradado, trazo inconsistente | Retirar pesos en los 4 componentes con Marcellus que los declaran (`Hero`, `SiteHeader`, `CategoryCards`, `BrandStrip`); guard estático y aserción de peso en `HOME-E2E-37` | `forge-frontend` + `forge-reviewer` |
+| R-HOME-14 | Residuos de `Inter`/`Playfair` en CSS emitido o en utilidades | Deuda y confusión | Guard de residuos en `HOME-E2E-37` sobre CSS servido y `globals.css` | `forge-reviewer` |
+| R-HOME-15 | Cambio de métricas de Jost desplaza el header (nombre «D'Adriana», una fila) | Desbordes o ruptura de la fila | Revalidar `HOME-E2E-51`/`-52` tras el cambio | `forge-frontend` + `forge-qualis` |
+
+### 18.7 Rollout y rollback
+
+- **Rollout:** un único cambio pequeño sobre `main` (fuentes + variables + 7 componentes + test), con CI en verde y sin abrir el sitio. Sin canary (hereda `DD-MVP-15`); la app sigue con Deployment Protection y `noindex` hasta que el Comandante cierre A2.
+- **Rollback:** revertir el *commit* y re-desplegar (Vercel *instant rollback*, < 2 min). El estado anterior (Playfair + Inter) queda restaurado. No hay datos ni configuración que migrar.
+- **Puertas:** `forge-reviewer` (LGTM obligatorio) y, al ser un cambio de marca visible, `forge-sentinel` revisa que no se haya colado ningún asset con licencia (no se copia nada de Bellskin). `forge-qualis` valida `HOME-E2E-37` y los criterios CA-31.
+
+### 18.8 Solicitud explícita de aprobación del Comandante
+
+**Se solicita al Comandante (`apex-forge`) la aprobación explícita de esta enmienda DD-HOME-31 antes de escribir cualquier código.** La aprobación debe confirmar:
+
+1. **Alcance:** solo tipografía; paleta, logo, layout, secciones y copy intactos.
+2. **Fuentes:** Marcellus (titulares, 400) + Jost (texto/UI/botones/eyebrows, 400/500/600); **sin Cabin** como tercera familia.
+3. **Variables:** renombrar a `--font-serif` / `--font-sans`.
+4. **Pesos:** Marcellus 400 sin *faux bold*; H1/H2/H3 con peso 400.
+5. **Escala:** mantener la actual; no adoptar body 18 px ni los `clamp()` de Bellskin.
+6. **Precedencia:** `DD-HOME-09` queda revocado en tipografía; `DD-HOME-22` queda sin efecto en tipografía (Poppins).
+7. **Tests:** actualizar `HOME-E2E-37` y revalidar `HOME-E2E-36` (CLS), `HOME-E2E-13` (axe), `HOME-E2E-51`/`-52` (geometría) y `scripts/check-bundle.mjs` (presupuesto).
+
+**Estado de ejecución (5-dic-2026):** aprobado por el Comandante e implementado por `forge-frontend`. Verificación en verde: `tsc`, ESLint, `vitest` 73/73, `next build`, `check:bundle` (Home 110,9 KB gzip), `HOME-E2E-37`, `HOME-E2E-51`/`-52` y axe 2.2 AA en 375/768/1440. Peso de fuentes medido: 5 `woff2` same-origin, 75,1 KB. No se ha hecho `commit`, `push` ni despliegue.
+
+**Alcance del árbol (nota para el commit):** el working tree combina **DD-HOME-30** (redes sociales: `lib/home-content.ts`, `components/SocialSection.tsx`, `components/SocialIcon.tsx`, `SiteFooter.tsx`, `HOME-E2E-53` y `tests/unit|dynamic-e2e`) con **DD-HOME-31** (esta enmienda). `SocialSection.tsx` usa `--font-serif`, por lo que DD-HOME-30 depende del renombrado de DD-HOME-31. Al commitar, o se separan los commits por enmienda o se deja constancia de la entrega combinada. Los binarios untracked ajenos (`SOLO POR HOY … .zip`, `hero-*.png/jpg`, `responsive/`) **no** deben incluirse.
+
+**Hallazgos de review resueltos (5-dic-2026):** eliminado el guard muerto `.font-serif` de `HOME-E2E-37`; la comprobación de `woff2` now cubre **todas** las rutas, no solo `/_next/static/media/`; se añadió `document.fonts.check('600 16px Jost')` y el guard de familias en `h3`; renombrado el test social a `HOME-E2E-53` (colisionaba con el `HOME-E2E-50` de axe); CA-31.2/31.3 y la nota de `imagencorporarativa.md` quedaron alineadas con la excepción del `h3` de producto.

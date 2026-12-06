@@ -36,7 +36,7 @@ export function ProductCard({ product }: ProductCardProps) {
             {product.brand}
           </p>
         ) : null}
-        <h3 className="font-[family-name:var(--font-inter)] text-lg font-semibold leading-snug text-ink">
+        <h3 className="font-[family-name:var(--font-sans)] text-lg font-semibold leading-snug text-ink">
           {product.name}
         </h3>
         {product.priceLabel ? (

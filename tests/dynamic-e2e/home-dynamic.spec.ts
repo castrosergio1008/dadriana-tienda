@@ -371,6 +371,12 @@ test('HOME-E2E-10: social links allow only exact hosts and reject injected domai
     await expect(socials.nth(0)).toHaveAttribute('href', INSTAGRAM_URL);
     await expect(socials.nth(1)).toHaveAttribute('href', FACEBOOK_URL);
 
+    // The community section mirrors the same configured links (DD-HOME-30).
+    const community = page.locator('section[aria-labelledby="social-title"]');
+    await expect(community.getByRole('link')).toHaveCount(2);
+    await expect(community.getByRole('link').nth(0)).toHaveAttribute('href', INSTAGRAM_URL);
+    await expect(community.getByRole('link').nth(1)).toHaveAttribute('href', FACEBOOK_URL);
+
     // wa.me is the configured contact CTA; every other external anchor must
     // resolve to one of the exact social hostnames.
     const externalHosts = await page.locator('a[href^="https://"]').evaluateAll((elements) =>
@@ -404,6 +410,7 @@ test('HOME-E2E-10: social links allow only exact hosts and reject injected domai
 
     await expect(page.locator('footer a[target="_blank"]')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Redes' })).toHaveCount(0);
+    await expect(page.locator('section[aria-labelledby="social-title"]')).toHaveCount(0);
     await expectNoInjectedPii(page, [MALICIOUS_HOST, '/ejemplo']);
   });
 });

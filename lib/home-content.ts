@@ -85,6 +85,15 @@ const SOCIAL_HOSTS: Readonly<Record<SocialLabel, readonly string[]>> = {
   Facebook: ['facebook.com', 'www.facebook.com'],
 };
 
+// Real profiles supplied by the client (DD-HOME-30). They are approved
+// content, not fixtures: they let the footer and the "Síguenos" section render
+// before app_config is seeded, and an explicit app_config value still overrides
+// them per environment. An invalid configured value keeps degrading to hidden.
+const APPROVED_SOCIALS: Readonly<Record<SocialLabel, string>> = {
+  Instagram: 'https://www.instagram.com/d_adriana_tienda',
+  Facebook: 'https://www.facebook.com/dadrianatienda',
+};
+
 type PrismaHolder = { homeContentPrisma?: PrismaClient };
 const globalForPrisma = globalThis as typeof globalThis & PrismaHolder;
 
@@ -142,13 +151,31 @@ function parseSocialUrl(value: unknown, label: SocialLabel): SocialLink | null {
   if (url.port !== '' || url.username !== '' || url.password !== '') return null;
   if (!SOCIAL_HOSTS[label].includes(url.hostname)) return null;
 
+  // A profile link needs no query string or fragment; dropping them removes
+  // tracking parameters pasted from the share sheet (DD-HOME-30).
+  url.search = '';
+  url.hash = '';
+
   return { label, url: url.toString() };
+}
+
+function isConfiguredSocial(value: unknown): boolean {
+  if (value === undefined || value === null) return false;
+  if (typeof value === 'string') return value.trim().length > 0;
+  return true;
+}
+
+function buildSocialLink(value: unknown, label: SocialLabel): SocialLink | null {
+  // Approved defaults fill only absent or empty configuration; a present but
+  // invalid value hides the link instead of falling back (SEC-MVP-012).
+  const candidate = isConfiguredSocial(value) ? value : APPROVED_SOCIALS[label];
+  return parseSocialUrl(candidate, label);
 }
 
 function buildSocials(config: HomeConfig): SocialLink[] {
   const socials: SocialLink[] = [];
-  const instagram = parseSocialUrl(config.instagram_url, 'Instagram');
-  const facebook = parseSocialUrl(config.facebook_url, 'Facebook');
+  const instagram = buildSocialLink(config.instagram_url, 'Instagram');
+  const facebook = buildSocialLink(config.facebook_url, 'Facebook');
   if (instagram !== null) socials.push(instagram);
   if (facebook !== null) socials.push(facebook);
   return socials;

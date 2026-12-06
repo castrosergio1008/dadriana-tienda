@@ -34,7 +34,7 @@ export function SiteHeader({ navigation, whatsappUrl }: SiteHeaderProps) {
           aria-label="D'Adriana Tienda, ir al inicio"
         >
           <BrandMark />
-          <span className="hidden whitespace-nowrap font-[family-name:var(--font-playfair)] text-xl font-semibold leading-none tracking-[0.01em] text-ink sm:block">
+          <span className="hidden whitespace-nowrap font-[family-name:var(--font-serif)] text-xl leading-none tracking-[0.01em] text-ink sm:block">
             D&apos;Adriana
           </span>
         </a>

@@ -1,20 +1,22 @@
 import type { Metadata } from 'next';
-import { Inter, Playfair_Display } from 'next/font/google';
+import { Jost, Marcellus } from 'next/font/google';
 import { SkipLink } from '@/components/SkipLink';
 import './globals.css';
 
-const inter = Inter({
+// DD-HOME-31: Marcellus (headings, 400 only) + Jost (text/UI, 400/500/600).
+// next/font self-hosts the woff2 files and defines the theme variables.
+const jost = Jost({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+  weight: ['400', '500', '600'],
   display: 'swap',
-  variable: '--font-inter',
+  variable: '--font-sans',
 });
 
-const playfairDisplay = Playfair_Display({
+const marcellus = Marcellus({
   subsets: ['latin'],
-  weight: ['500', '600'],
+  weight: ['400'],
   display: 'swap',
-  variable: '--font-playfair',
+  variable: '--font-serif',
 });
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
@@ -51,7 +53,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="es" className={`${inter.variable} ${playfairDisplay.variable}`}>
+    <html lang="es" className={`${jost.variable} ${marcellus.variable}`}>
       <body>
         <SkipLink />
         {children}

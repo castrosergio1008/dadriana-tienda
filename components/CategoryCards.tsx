@@ -57,7 +57,7 @@ export function CategoryCards({ navigation }: CategoryCardsProps) {
                     <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
                       {item.label}
                     </p>
-                    <h3 className="mt-3 font-[family-name:var(--font-playfair)] text-2xl font-semibold text-ink">
+                    <h3 className="mt-3 font-[family-name:var(--font-serif)] text-2xl text-ink">
                       {title}
                     </h3>
                     {description ? (

@@ -166,6 +166,51 @@ test.describe('Home smoke (DB-free)', () => {
     await expect(page.locator('a[href^="https://wa.me/"]')).toHaveCount(0);
   });
 
+  test('HOME-E2E-53: approved social profiles render in the footer and the community section @smoke', async ({
+    page,
+  }) => {
+    const instagram = 'https://www.instagram.com/d_adriana_tienda';
+    const facebook = 'https://www.facebook.com/dadrianatienda';
+
+    const community = page.locator('section[aria-labelledby="social-title"]');
+    await expect(community).toHaveCount(1);
+    await expect(
+      community.getByRole('heading', { name: 'Nuestra comunidad en redes' }),
+    ).toBeVisible();
+
+    const communityLinks = community.getByRole('link');
+    await expect(communityLinks).toHaveCount(2);
+    await expect(communityLinks.nth(0)).toHaveAttribute('href', instagram);
+    await expect(communityLinks.nth(1)).toHaveAttribute('href', facebook);
+    await expect(community.getByText('@d_adriana_tienda')).toBeVisible();
+    await expect(community.getByText("D'Adriana Tienda")).toBeVisible();
+    // The visible handle stays decorative; the link name carries it plus the
+    // "new tab" warning.
+    await expect(
+      community.getByRole('link', {
+        name: 'Seguir en Instagram (se abre en una pestaña nueva)',
+      }),
+    ).toHaveCount(1);
+    await expect(
+      community.getByRole('link', {
+        name: 'Seguir en Facebook (se abre en una pestaña nueva)',
+      }),
+    ).toHaveCount(1);
+
+    const footerLinks = page.locator('footer a[target="_blank"]');
+    await expect(footerLinks).toHaveCount(2);
+    await expect(footerLinks.nth(0)).toHaveAttribute('href', instagram);
+    await expect(footerLinks.nth(1)).toHaveAttribute('href', facebook);
+
+    for (const link of [communityLinks.nth(0), communityLinks.nth(1)]) {
+      await expect(link).toHaveAttribute('target', '_blank');
+      await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    }
+
+    // Share-sheet tracking parameters are stripped before rendering.
+    await expect(page.locator('a[href*="fqnt="]')).toHaveCount(0);
+  });
+
   test('renders no analytics, construction notice or external runtime resources @smoke', async ({
     page,
   }) => {
@@ -815,7 +860,7 @@ test.describe('Home smoke — DD-HOME-21 white chrome', () => {
   }
 });
 
-test.describe('Home smoke — DD-HOME-22 typography', () => {
+test.describe('Home smoke — DD-HOME-31 typography', () => {
   const routes = ['/', '/piel', '/tiendas'];
   const forbiddenHosts = [
     'fonts.googleapis.com',
@@ -824,7 +869,7 @@ test.describe('Home smoke — DD-HOME-22 typography', () => {
     'cdn.shopify.com',
   ];
 
-  test('HOME-E2E-37: Inter and Playfair Display are loaded on every route @smoke', async ({ page }) => {
+  test('HOME-E2E-37: Marcellus and Jost are loaded on every route @smoke', async ({ page }) => {
     const externalRequests: string[] = [];
     const woff2Requests: string[] = [];
     // Read the body when the response arrives: after navigating away the
@@ -836,7 +881,9 @@ test.describe('Home smoke — DD-HOME-22 typography', () => {
       if (forbiddenHosts.some((host) => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`))) {
         externalRequests.push(`${request.method()} ${request.url()}`);
       }
-      if (parsed.pathname.startsWith('/_next/static/media/') && parsed.pathname.endsWith('.woff2')) {
+      // Any woff2 request counts, whatever the path: a remote font hosted
+      // outside /_next/static/media/ must still be caught.
+      if (parsed.pathname.endsWith('.woff2')) {
         woff2Requests.push(request.url());
       }
     });
@@ -852,6 +899,19 @@ test.describe('Home smoke — DD-HOME-22 typography', () => {
     for (const route of routes) {
       await page.goto(route);
       await page.evaluate(() => document.fonts.ready);
+      // next/font emits one @font-face per weight and the browser loads faces
+      // lazily, so a route that never renders a 500 weight (e.g. /piel) would
+      // report check() === false even though the face is self-hosted. Load the
+      // exact approved weights first so the assertions verify availability.
+      await page.evaluate(async () => {
+        await Promise.all([
+          document.fonts.load('400 16px Marcellus'),
+          document.fonts.load('400 16px Jost'),
+          document.fonts.load('500 16px Jost'),
+          document.fonts.load('600 16px Jost'),
+        ]);
+        await document.fonts.ready;
+      });
 
       // Scope to real landmarks: Next dev tooling injects its own button in a
       // <nextjs-portal> outside <main>/<header>/<footer>, with a Geist font.
@@ -865,7 +925,7 @@ test.describe('Home smoke — DD-HOME-22 typography', () => {
           : await page.evaluate(() => {
               const probe = document.createElement('button');
               probe.type = 'button';
-              probe.textContent = 'Inter';
+              probe.textContent = 'Jost';
               document.body.append(probe);
               const family = getComputedStyle(probe).fontFamily;
               probe.remove();
@@ -877,33 +937,67 @@ test.describe('Home smoke — DD-HOME-22 typography', () => {
         h1: await fontFamily(page.locator('h1').first()),
         button: buttonFamily,
       };
-      expect(families.body, `${route} body font-family: ${families.body}`).toMatch(/Inter/i);
-      expect(families.h1, `${route} h1 font-family: ${families.h1}`).toMatch(/Playfair/i);
-      expect(families.button, `${route} button font-family: ${families.button}`).toMatch(/Inter/i);
+      expect(families.body, `${route} body font-family: ${families.body}`).toMatch(/Jost/i);
+      expect(families.h1, `${route} h1 font-family: ${families.h1}`).toMatch(/Marcellus/i);
+      expect(families.button, `${route} button font-family: ${families.button}`).toMatch(/Jost/i);
 
-      const loaded = await page.evaluate(() => ({
-        interCheck: document.fonts.check('400 16px Inter'),
-        playfairCheck: document.fonts.check('600 16px "Playfair Display"'),
-        interFace: Array.from(document.fonts).some(
-          (face) => /Inter/i.test(face.family) && face.status === 'loaded',
-        ),
-        playfairFace: Array.from(document.fonts).some(
-          (face) => /Playfair/i.test(face.family) && face.status === 'loaded',
-        ),
-        bodyWeight: getComputedStyle(document.body).fontWeight,
-        h1Weight: getComputedStyle(document.querySelector('h1') ?? document.body).fontWeight,
-        h3Weight: (() => {
-          const h3 = document.querySelector('h3');
-          return h3 ? getComputedStyle(h3).fontWeight : null;
-        })(),
-      }));
-      expect(loaded.interCheck, `${route} Inter document.fonts.check`).toBe(true);
-      expect(loaded.playfairCheck, `${route} Playfair document.fonts.check`).toBe(true);
-      expect(loaded.interFace, `${route} loaded Inter FontFace`).toBe(true);
-      expect(loaded.playfairFace, `${route} loaded Playfair FontFace`).toBe(true);
+      const loaded = await page.evaluate(() => {
+        const weightOf = (selector: string): string | null => {
+          const element = document.querySelector(selector);
+          return element ? getComputedStyle(element).fontWeight : null;
+        };
+        return {
+          marcellusCheck: document.fonts.check('400 16px Marcellus'),
+          jost400Check: document.fonts.check('400 16px Jost'),
+          jost500Check: document.fonts.check('500 16px Jost'),
+          jost600Check: document.fonts.check('600 16px Jost'),
+          marcellusFace: Array.from(document.fonts).some(
+            (face) => /Marcellus/i.test(face.family) && face.status === 'loaded',
+          ),
+          jostFace: Array.from(document.fonts).some(
+            (face) => /Jost/i.test(face.family) && face.status === 'loaded',
+          ),
+          bodyWeight: getComputedStyle(document.body).fontWeight,
+          h1Weight: weightOf('h1'),
+          h2Weight: weightOf('h2'),
+          h3Weights: Array.from(document.querySelectorAll('h3')).map((element) => ({
+            family: getComputedStyle(element).fontFamily,
+            weight: getComputedStyle(element).fontWeight,
+          })),
+          // CA-31.3: no element rendered with Marcellus may declare 500/600/700.
+          marcellusWeights: Array.from(document.querySelectorAll('*'))
+            .filter((element) => /Marcellus/i.test(getComputedStyle(element).fontFamily))
+            .map((element) => ({
+              tag: element.tagName,
+              weight: getComputedStyle(element).fontWeight,
+            })),
+        };
+      });
+      expect(loaded.marcellusCheck, `${route} Marcellus document.fonts.check`).toBe(true);
+      expect(loaded.jost400Check, `${route} Jost 400 document.fonts.check`).toBe(true);
+      expect(loaded.jost500Check, `${route} Jost 500 document.fonts.check`).toBe(true);
+      expect(loaded.jost600Check, `${route} Jost 600 document.fonts.check`).toBe(true);
+      expect(loaded.marcellusFace, `${route} loaded Marcellus FontFace`).toBe(true);
+      expect(loaded.jostFace, `${route} loaded Jost FontFace`).toBe(true);
       expect(loaded.bodyWeight).toBe('400');
-      expect(loaded.h1Weight).toBe('600');
-      if (loaded.h3Weight !== null) expect(loaded.h3Weight).toBe('600');
+      expect(loaded.h1Weight, `${route} h1 weight`).toBe('400');
+      if (loaded.h2Weight !== null) {
+        expect(loaded.h2Weight, `${route} h2 weight`).toBe('400');
+      }
+      for (const entry of loaded.marcellusWeights) {
+        expect(entry.weight, `${route} ${entry.tag} Marcellus weight`).toBe('400');
+      }
+      // Product names keep Jost 600 (DD-HOME-31 D-31.2); category h3 use
+      // Marcellus 400. Any other family is a regression.
+      for (const entry of loaded.h3Weights) {
+        if (/Jost/i.test(entry.family)) {
+          expect(entry.weight, `${route} h3 Jost weight`).toBe('600');
+        } else if (/Marcellus/i.test(entry.family)) {
+          expect(entry.weight, `${route} h3 Marcellus weight`).toBe('400');
+        } else {
+          expect(entry.family, `${route} h3 family`).toMatch(/Jost|Marcellus/i);
+        }
+      }
 
       const renderedFonts = await page.evaluate(() =>
         Array.from(
@@ -935,9 +1029,18 @@ test.describe('Home smoke — DD-HOME-22 typography', () => {
 
     expect(externalRequests, `forbidden font requests: ${externalRequests.join(', ')}`).toEqual([]);
     expect(woff2Requests.length, 'self-hosted woff2 requests').toBeGreaterThan(0);
+    const externalWoff2 = woff2Requests.filter(
+      (url) => new URL(url).host !== '127.0.0.1:3000',
+    );
+    expect(externalWoff2, `external woff2 requests: ${externalWoff2.join(', ')}`).toEqual([]);
 
-    // Legacy font names can survive as unused Tailwind utility class names in
-    // dev fixtures; only real font-family declarations are a bundle violation.
+    // DD-HOME-31 §18.7: the emitted CSS and globals.css must not keep any
+    // legacy family reference. Poppins/HelveticaNeue come from DD-HOME-22;
+    // Playfair/Inter are the retired pair. The raw pattern matches real font
+    // tokens only, so "pointer-events" does not trip it.
+    const forbiddenRawPattern =
+      /Poppins|HelveticaNeue|Playfair|Inter\s*Fallback|['"]Inter['"]|--font-inter/i;
+    const forbiddenDeclarationPattern = /Poppins|HelveticaNeue|Playfair|Inter/i;
     const servedCss = await Promise.all(cssResponses);
     expect(servedCss.length, 'served CSS bodies').toBeGreaterThan(0);
     const appCss = readFileSync(join(process.cwd(), 'app/globals.css'), 'utf8');
@@ -946,10 +1049,13 @@ test.describe('Home smoke — DD-HOME-22 typography', () => {
       ['app/globals.css', [appCss]],
     ] as const) {
       for (const [index, css] of bodies.entries()) {
+        expect(css, `${label} ${index} must not reference legacy fonts`).not.toMatch(
+          forbiddenRawPattern,
+        );
         const declarations = css.match(/font-family\s*:\s*[^;}]+/gi) ?? [];
         for (const declaration of declarations) {
-          expect(declaration, `${label} ${index} must not declare Poppins`).not.toMatch(
-            /Poppins/i,
+          expect(declaration, `${label} ${index} font-family declaration`).not.toMatch(
+            forbiddenDeclarationPattern,
           );
         }
       }

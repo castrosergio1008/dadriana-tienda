@@ -9,6 +9,7 @@ import { PrototypeHighlights } from '@/components/PrototypeHighlights';
 import { SectionFrame } from '@/components/SectionFrame';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
+import { SocialSection } from '@/components/SocialSection';
 import { StoreCta } from '@/components/StoreCta';
 import { heroSlides } from '@/lib/hero-slides';
 import { loadHomeContent } from '@/lib/home-content';
@@ -54,6 +55,7 @@ export default async function HomePage() {
 
         <BrandStrip />
         <CommitmentCards items={content.commitments} />
+        <SocialSection socials={content.socials} />
         <StoreCta whatsappUrl={content.whatsappUrl} />
       </HomeStage>
 

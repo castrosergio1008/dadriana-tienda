@@ -29,7 +29,7 @@ export function HeroCopy({ hero, tone = 'on-dark' }: HeroCopyProps) {
       />
       <h1
         id="hero-title"
-        className={`mt-6 max-w-3xl font-[family-name:var(--font-playfair)] text-[2.25rem] font-semibold leading-[1.08] tracking-[-0.01em] ${
+        className={`mt-6 max-w-3xl font-[family-name:var(--font-serif)] text-[2.25rem] leading-[1.08] tracking-[-0.01em] ${
           onLight ? 'text-ink' : 'text-white'
         } md:text-[3.25rem] lg:text-[3.5rem]`}
       >

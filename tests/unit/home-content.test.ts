@@ -68,7 +68,10 @@ describe('loadHomeContent degradation', () => {
         'Compra acordada con el asesor',
       ],
       whatsappUrl: null,
-      socials: [],
+      socials: [
+        { label: 'Instagram', url: 'https://www.instagram.com/d_adriana_tienda' },
+        { label: 'Facebook', url: 'https://www.facebook.com/dadrianatienda' },
+      ],
       storesAvailable: false,
       selections: { masVendidos: [], masReferenciados: [] },
       legalLinks: [],
@@ -93,7 +96,10 @@ describe('loadHomeContent degradation', () => {
     const content = await loadHomeContent();
 
     expect(content.whatsappUrl).toBeNull();
-    expect(content.socials).toEqual([]);
+    expect(content.socials).toEqual([
+      { label: 'Instagram', url: 'https://www.instagram.com/d_adriana_tienda' },
+      { label: 'Facebook', url: 'https://www.facebook.com/dadrianatienda' },
+    ]);
     expect(content.storesAvailable).toBe(false);
     expect(content.selections).toEqual({
       masVendidos: [],
@@ -159,22 +165,44 @@ describe('WhatsApp validation', () => {
 
 describe('social link allowlist', () => {
   it('rejects injected domains, wrong protocols and lookalike hostnames', () => {
-    const content = buildHomeContent({
-      instagram_url: 'https://instagram.com.evil.example/profile',
-      facebook_url: 'https://evil.example/?next=https%3A%2F%2Ffacebook.com%2Fx',
-    });
-    expect(content.socials).toEqual([]);
+    // Both configured values are invalid: nothing is rendered for either
+    // provider, and the approved fallback is never used for a present value.
+    expect(
+      buildHomeContent({
+        instagram_url: 'https://instagram.com.evil.example/profile',
+        facebook_url: 'https://evil.example/?next=https%3A%2F%2Ffacebook.com%2Fx',
+      }).socials,
+    ).toEqual([]);
 
+    // A rejected provider stays hidden while the untouched provider keeps its
+    // approved profile: no injected host ever reaches the UI.
+    const labelsFor = (config: Parameters<typeof buildHomeContent>[0]) =>
+      buildHomeContent(config).socials.map((item) => item.label);
+
+    expect(labelsFor({ instagram_url: 'http://instagram.com/profile' })).toEqual([
+      'Facebook',
+    ]);
+    expect(labelsFor({ facebook_url: 'javascript:alert(1)' })).toEqual(['Instagram']);
+    expect(labelsFor({ facebook_url: 'https://facebook.com.evil.example' })).toEqual([
+      'Instagram',
+    ]);
+  });
+
+  it('rejects non-default ports and embedded credentials', () => {
+    const labelsFor = (config: Parameters<typeof buildHomeContent>[0]) =>
+      buildHomeContent(config).socials.map((item) => item.label);
+
+    // The WHATWG parser folds the default HTTPS port away, so :443 stays valid.
+    expect(labelsFor({ facebook_url: 'https://www.facebook.com/dadrianatienda:443' })).toEqual([
+      'Instagram',
+      'Facebook',
+    ]);
+    expect(labelsFor({ instagram_url: 'https://www.instagram.com:8443/dadriana' })).toEqual([
+      'Facebook',
+    ]);
     expect(
-      buildHomeContent({ instagram_url: 'http://instagram.com/profile' }).socials,
-    ).toEqual([]);
-    expect(
-      buildHomeContent({ facebook_url: 'javascript:alert(1)' }).socials,
-    ).toEqual([]);
-    expect(
-      buildHomeContent({ facebook_url: 'https://facebook.com.evil.example' })
-        .socials,
-    ).toEqual([]);
+      labelsFor({ instagram_url: 'https://user:pass@www.instagram.com/dadriana' }),
+    ).toEqual(['Facebook']);
   });
 
   it('keeps exact allowed hosts over HTTPS', () => {
@@ -186,6 +214,49 @@ describe('social link allowlist', () => {
     expect(content.socials).toEqual([
       { label: 'Instagram', url: 'https://www.instagram.com/dadriana' },
       { label: 'Facebook', url: 'https://facebook.com/dadriana' },
+    ]);
+  });
+
+  it('falls back to the approved profiles when the keys are absent or empty', () => {
+    const approved = [
+      { label: 'Instagram', url: 'https://www.instagram.com/d_adriana_tienda' },
+      { label: 'Facebook', url: 'https://www.facebook.com/dadrianatienda' },
+    ];
+
+    expect(buildHomeContent({}).socials).toEqual(approved);
+    expect(
+      buildHomeContent({
+        instagram_url: '',
+        facebook_url: '   ',
+        whatsapp_number: null,
+      }).socials,
+    ).toEqual(approved);
+    expect(
+      buildHomeContent({ instagram_url: null, facebook_url: null }).socials,
+    ).toEqual(approved);
+  });
+
+  it('lets app_config override the approved profiles', () => {
+    const content = buildHomeContent({
+      instagram_url: 'https://instagram.com/tienda_temporal',
+      facebook_url: 'https://www.facebook.com/tienda.temporal',
+    });
+
+    expect(content.socials).toEqual([
+      { label: 'Instagram', url: 'https://instagram.com/tienda_temporal' },
+      { label: 'Facebook', url: 'https://www.facebook.com/tienda.temporal' },
+    ]);
+  });
+
+  it('strips query strings and fragments from profile URLs', () => {
+    const content = buildHomeContent({
+      instagram_url: 'https://www.instagram.com/d_adriana_tienda?fqnt=tracking',
+      facebook_url: 'https://www.facebook.com/dadrianatienda#photos',
+    });
+
+    expect(content.socials).toEqual([
+      { label: 'Instagram', url: 'https://www.instagram.com/d_adriana_tienda' },
+      { label: 'Facebook', url: 'https://www.facebook.com/dadrianatienda' },
     ]);
   });
 });
