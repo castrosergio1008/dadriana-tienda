@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import type { HomeContent } from '@/lib/home-content';
+import type { HomeMediaLogo } from '@/lib/home-media';
 
 import { SocialIcon } from './SocialIcon';
 
@@ -7,12 +8,15 @@ type SiteFooterProps = {
   navigation: HomeContent['navigation'];
   socials: HomeContent['socials'];
   legalLinks: HomeContent['legalLinks'];
+  logo: HomeMediaLogo;
 };
+
+const FOOTER_LOGO_ALT = "D'Adriana Tienda";
 
 const CATALOG_HREFS = new Set(['/piel', '/cabello', '/marcas']);
 const STORE_HREFS = new Set(['/tiendas']);
 
-export function SiteFooter({ navigation, socials, legalLinks }: SiteFooterProps) {
+export function SiteFooter({ navigation, socials, legalLinks, logo }: SiteFooterProps) {
   const catalog = navigation.filter((item) => CATALOG_HREFS.has(item.href));
   const stores = navigation.filter((item) => STORE_HREFS.has(item.href));
 
@@ -22,10 +26,10 @@ export function SiteFooter({ navigation, socials, legalLinks }: SiteFooterProps)
         <div>
           <div className="inline-flex rounded-card bg-white p-2">
             <Image
-              src="/brand/logo.png"
+              src={logo.url}
               width={52}
               height={52}
-              alt="D'Adriana Tienda"
+              alt={logo.alt ?? FOOTER_LOGO_ALT}
               className="block"
             />
           </div>

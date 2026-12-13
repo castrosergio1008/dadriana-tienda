@@ -1,27 +1,31 @@
 import Image from 'next/image';
 import type { HomeContent } from '@/lib/home-content';
+import type { HomeMediaLogo } from '@/lib/home-media';
 import { HeaderSearch } from './HeaderSearch';
 import { WhatsAppCta } from './WhatsAppCta';
 
 type SiteHeaderProps = {
   navigation: HomeContent['navigation'];
   whatsappUrl: string | null;
+  logo: HomeMediaLogo;
 };
 
-function BrandMark() {
+const HEADER_LOGO_ALT = "D'Adriana Tienda, ir al inicio";
+
+function BrandMark({ logo }: { logo: HomeMediaLogo }) {
   return (
     <Image
-      src="/brand/logo.png"
+      src={logo.url}
       width={48}
       height={48}
-      alt="D'Adriana Tienda, ir al inicio"
+      alt={logo.alt ?? HEADER_LOGO_ALT}
       priority
       className="block"
     />
   );
 }
 
-export function SiteHeader({ navigation, whatsappUrl }: SiteHeaderProps) {
+export function SiteHeader({ navigation, whatsappUrl, logo }: SiteHeaderProps) {
   return (
     <header
       data-surface="light"
@@ -31,9 +35,9 @@ export function SiteHeader({ navigation, whatsappUrl }: SiteHeaderProps) {
         <a
           href="/"
           className="order-2 flex shrink-0 items-center gap-3 rounded-small md:order-1"
-          aria-label="D'Adriana Tienda, ir al inicio"
+          aria-label={logo.alt ?? HEADER_LOGO_ALT}
         >
-          <BrandMark />
+          <BrandMark logo={logo} />
           <span className="hidden whitespace-nowrap font-[family-name:var(--font-serif)] text-xl leading-none tracking-[0.01em] text-ink sm:block">
             D&apos;Adriana
           </span>

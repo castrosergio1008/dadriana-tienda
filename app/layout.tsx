@@ -1,6 +1,13 @@
 import type { Metadata } from 'next';
 import { Jost, Marcellus } from 'next/font/google';
 import { SkipLink } from '@/components/SkipLink';
+import { getLocalHomeMedia } from '@/lib/home-media';
+import {
+  openGraphWithImage,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_URL,
+} from '@/lib/site-metadata';
 import './globals.css';
 
 // DD-HOME-31: Marcellus (headings, 400 only) + Jost (text/UI, 400/500/600).
@@ -19,35 +26,26 @@ const marcellus = Marcellus({
   variable: '--font-serif',
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
-const siteName = "D'Adriana Tienda";
-const siteDescription =
-  "Cuidado para la piel y el cabello, atención por WhatsApp y tiendas físicas en D'Adriana Tienda.";
-const ogImageAlt =
-  "D'Adriana Tienda: composición tipográfica con el texto «Belleza para tu piel y tu cabello» sobre fondo crema";
-
-export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
-  title: `${siteName} | Belleza para tu piel y tu cabello`,
-  description: siteDescription,
-  openGraph: {
-    title: `${siteName} | Belleza para tu piel y tu cabello`,
-    description: siteDescription,
-    siteName,
-    locale: 'es_CO',
-    type: 'website',
-    images: [
-      {
-        url: '/brand/og-image.png',
-        width: 1200,
-        height: 630,
-        alt: ogImageAlt,
-      },
-    ],
-  },
-  twitter: { card: 'summary_large_image' },
-  robots: { index: false, follow: false },
-};
+/**
+ * DD-MEDIA-01 section 4.6.2 (RF-M11): the OG image comes from the active media
+ * source. In `db` mode the assignment URL is already absolute (scrapers read it
+ * outside next/image); in `local` mode the approved relative path is kept.
+ *
+ * The root layout only renders the static local default: it runs for every
+ * route, including the static ones and the build, so it must never read
+ * Postgres. The Home page (`app/page.tsx`) is `force-dynamic` and overrides the
+ * image with the effective source (env default + `AppConfig` override).
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    metadataBase: new URL(SITE_URL),
+    title: `${SITE_NAME} | Belleza para tu piel y tu cabello`,
+    description: SITE_DESCRIPTION,
+    openGraph: openGraphWithImage(getLocalHomeMedia().ogImage),
+    twitter: { card: 'summary_large_image' },
+    robots: { index: false, follow: false },
+  };
+}
 
 export default function RootLayout({
   children,

@@ -1,11 +1,14 @@
 import Image from 'next/image';
 import type { ProductCardData } from '@/lib/home-content';
+import { isAllowedImageSource } from '@/lib/media-image-source';
 
 // Full ProductCardData still satisfies this display-only shape, so curated
-// sections remain unchanged. Static highlights supply facts only.
+// sections remain unchanged. Static highlights supply facts plus the optional
+// accessible description propagated from the media assignment.
 export type ProductCardDisplay = Pick<ProductCardData, 'slug' | 'name'> &
   Partial<Pick<ProductCardData, 'brand' | 'image' | 'priceLabel' | 'availability'>> & {
     linkLabel?: string;
+    alt?: string;
   };
 
 type ProductCardProps = {
@@ -13,16 +16,18 @@ type ProductCardProps = {
 };
 
 export function ProductCard({ product }: ProductCardProps) {
-  // Only local, versioned assets are rendered; no external runtime resources.
-  const localImage = product.image?.startsWith('/') ? product.image : undefined;
+  // Local paths and absolute URLs on the configured CDN host are allowed; the
+  // loader is the single allowlist authority (DD-MEDIA-01 section 4.6.2).
+  const imageSource = isAllowedImageSource(product.image) ? product.image : undefined;
+  const imageAlt = product.alt ?? product.name;
 
   return (
     <article className="group flex h-full w-72 shrink-0 flex-col overflow-hidden rounded-card border border-surface-alt bg-white shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(18,63,51,0.12)]">
-      {localImage ? (
+      {imageSource ? (
         <div className="relative aspect-square w-full overflow-hidden bg-surface-alt">
           <Image
-            src={localImage}
-            alt={product.name}
+            src={imageSource}
+            alt={imageAlt}
             fill
             sizes="(min-width: 768px) 288px, 80vw"
             className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"

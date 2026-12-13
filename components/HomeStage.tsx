@@ -3,13 +3,24 @@
 import { getImageProps } from 'next/image';
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 
-import type { HeroSlide } from '@/lib/hero-slides';
 import { nextIndex, shouldAutoplay } from '@/lib/hero-playback';
+
+/**
+ * Structural slide shape. The local manifest (`HeroSlide`) and the active-source
+ * loader (`HomeMediaHero`) both satisfy it, so this Client Component never needs
+ * to import a server-only module.
+ */
+export type HomeStageSlide = {
+  id: string;
+  src: string;
+  mobileSrc: string;
+  alt: string;
+};
 
 type HomeStageProps = {
   chrome: ReactNode;
   heroCopy: ReactNode;
-  slides: readonly HeroSlide[];
+  slides: readonly HomeStageSlide[];
   children: ReactNode;
 };
 

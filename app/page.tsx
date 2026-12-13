@@ -11,29 +11,43 @@ import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SocialSection } from '@/components/SocialSection';
 import { StoreCta } from '@/components/StoreCta';
-import { heroSlides } from '@/lib/hero-slides';
 import { loadHomeContent } from '@/lib/home-content';
+import { getHomeMedia } from '@/lib/home-media';
+import { generateHomeMetadata } from '@/lib/home-metadata';
 
 // app_config changes must hide/show curated sections without a rebuild.
 // Full-page CDN caching is traded for per-request server rendering (DD-HOME-19).
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+/**
+ * DD-MEDIA-01 section 4.7.1: the Home resolves the effective media source at
+ * request time. Because the route is `force-dynamic`, this reads the
+ * `AppConfig.home_media_source` override without ever touching Postgres during
+ * the build of the static routes.
+ */
+export const generateMetadata = generateHomeMetadata;
+
 export default async function HomePage() {
   const content = await loadHomeContent();
+  const media = await getHomeMedia();
 
   return (
     <>
       <HomeStage
-        slides={heroSlides}
+        slides={media.heroes}
         chrome={
-          <SiteHeader navigation={content.navigation} whatsappUrl={content.whatsappUrl} />
+          <SiteHeader
+            navigation={content.navigation}
+            whatsappUrl={content.whatsappUrl}
+            logo={media.logo}
+          />
         }
         heroCopy={<HeroCopy hero={content.hero} tone="on-light" />}
       >
         <CategoryCards navigation={content.navigation} />
-        <EditorialBanner />
-        <PrototypeHighlights />
+        <EditorialBanner banners={media.banners} />
+        <PrototypeHighlights items={media.highlights} />
 
         <SectionFrame visible={content.selections.masVendidos.length > 0}>
           <CuratedCarousel
@@ -63,6 +77,7 @@ export default async function HomePage() {
         navigation={content.navigation}
         socials={content.socials}
         legalLinks={content.legalLinks}
+        logo={media.logo}
       />
     </>
   );

@@ -1,8 +1,23 @@
+import type { HomeMediaHighlight } from '@/lib/home-media';
 import { PROTOTYPE_HIGHLIGHTS } from '@/lib/prototype-highlights';
 import { ProductCard } from './ProductCard';
 
-const FIRST_HIGHLIGHT = PROTOTYPE_HIGHLIGHTS[0];
-const LAST_HIGHLIGHT = PROTOTYPE_HIGHLIGHTS[PROTOTYPE_HIGHLIGHTS.length - 1];
+type PrototypeHighlightsProps = {
+  /** Active-source highlights; defaults to the approved local manifest. */
+  items?: readonly HomeMediaHighlight[];
+};
+
+// Local fallback keeps the exact pre-F2 facts and alt text. The active source
+// (`local` or `db`) is resolved once by `loadHomeMedia()` in the RSC page.
+const LOCAL_HIGHLIGHTS: readonly HomeMediaHighlight[] = PROTOTYPE_HIGHLIGHTS.map(
+  (highlight) => ({
+    slug: highlight.slug,
+    name: highlight.name,
+    brand: highlight.brand,
+    image: highlight.image,
+    alt: highlight.name,
+  }),
+);
 
 function Chevron({ direction }: { direction: 'left' | 'right' }) {
   return (
@@ -20,14 +35,18 @@ function Chevron({ direction }: { direction: 'left' | 'right' }) {
       {direction === 'left' ? (
         <path d="m15 18-6-6 6-6" />
       ) : (
-        <path d="m9 18 6-6-6-6" />
+        <path d="m9 18l6-6-6-6" />
       )}
     </svg>
   );
 }
 
 // Server component: fragment anchors and native scroll snap only (DD-HOME-20 §4.4).
-export function PrototypeHighlights() {
+export function PrototypeHighlights({ items = LOCAL_HIGHLIGHTS }: PrototypeHighlightsProps) {
+  const highlights = items;
+  const firstHighlight = highlights[0];
+  const lastHighlight = highlights[highlights.length - 1];
+
   return (
     <section
       role="region"
@@ -49,17 +68,17 @@ export function PrototypeHighlights() {
         >
           <a
             href="#destacado-1"
-            aria-label={`Ir al primer producto destacado: ${FIRST_HIGHLIGHT.name}`}
+            aria-label={`Ir al primer producto destacado: ${firstHighlight.name}`}
             className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-surface-alt bg-white text-ink shadow-soft transition-colors duration-200 hover:border-primary hover:text-primary"
           >
             <Chevron direction="left" />
           </a>
 
-          {PROTOTYPE_HIGHLIGHTS.map((highlight, index) => (
+          {highlights.map((highlight, index) => (
             <a
               key={highlight.slug}
               href={`#destacado-${index + 1}`}
-              aria-label={`Ir al producto ${index + 1} de ${PROTOTYPE_HIGHLIGHTS.length}: ${highlight.name}`}
+              aria-label={`Ir al producto ${index + 1} de ${highlights.length}: ${highlight.name}`}
               className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-surface-alt bg-white text-sm font-semibold text-ink transition-colors duration-200 hover:border-primary hover:text-primary"
             >
               {index + 1}
@@ -67,8 +86,8 @@ export function PrototypeHighlights() {
           ))}
 
           <a
-            href={`#destacado-${PROTOTYPE_HIGHLIGHTS.length}`}
-            aria-label={`Ir al último producto destacado: ${LAST_HIGHLIGHT.name}`}
+            href={`#destacado-${highlights.length}`}
+            aria-label={`Ir al último producto destacado: ${lastHighlight.name}`}
             className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-surface-alt bg-white text-ink shadow-soft transition-colors duration-200 hover:border-primary hover:text-primary"
           >
             <Chevron direction="right" />
@@ -79,7 +98,7 @@ export function PrototypeHighlights() {
           tabIndex={0}
           className="mt-10 flex snap-x snap-mandatory gap-5 overflow-x-auto px-1 pb-4"
         >
-          {PROTOTYPE_HIGHLIGHTS.map((highlight, index) => (
+          {highlights.map((highlight, index) => (
             <li
               key={highlight.slug}
               id={`destacado-${index + 1}`}
@@ -92,6 +111,7 @@ export function PrototypeHighlights() {
                   name: highlight.name,
                   brand: highlight.brand,
                   image: highlight.image,
+                  alt: highlight.alt,
                   linkLabel: `Ver ficha de ${highlight.name}`,
                 }}
               />
