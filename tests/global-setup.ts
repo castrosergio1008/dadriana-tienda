@@ -1,13 +1,27 @@
 import type { FullConfig } from '@playwright/test';
 
 // QA-EXC-28-01: next/image optimizes each (asset, width, quality) variant on the
-// first request. With a 3 MB source and a fully parallel suite, those cold
-// encodes queue up and delay the `load` event past the per-test timeout. Warm
-// every variant once, before workers start, so the tests exercise the same
-// bytes regardless of scheduling. This does not modify the app or its assets.
-// 5 manifests assets x 8 widths = 40 warmup requests (C-HOME-28i).
-const ASSETS = ['hero-1.png', 'hero-2.png', 'hero-3.png', 'hero-5.jpg', 'hero-6.jpg'] as const;
-const WIDTHS = [640, 750, 828, 1080, 1200, 1920, 2048, 3840] as const;
+// first request. With fully parallel workers those cold encodes queue up and
+// delay the `load` event past the per-test timeout. Warm every variant once,
+// before workers start, so the tests exercise the same bytes regardless of
+// scheduling. This does not modify the app or its assets.
+//
+// The set mirrors the production manifest exactly (DD-MEDIA-01 §4.7.3):
+// 4 desktop heroes + 4 responsive heroes + the header/footer logo + the OG card.
+// `WIDTHS` mirrors `images.deviceSizes` in `next.config.ts` (seven widths).
+const ASSETS = [
+  '/slides/hero-1.jpg',
+  '/slides/hero-2.jpg',
+  '/slides/hero-3.jpg',
+  '/slides/hero-4.jpg',
+  '/slides/responsive/hero-1.jpg',
+  '/slides/responsive/hero-2.jpg',
+  '/slides/responsive/hero-3.jpg',
+  '/slides/responsive/hero-4.jpg',
+  '/brand/logo.png',
+  '/brand/og-image.png',
+] as const;
+const WIDTHS = [320, 640, 768, 1024, 1280, 1440, 1920] as const;
 const QUALITY = 75;
 const CONCURRENCY = 6;
 
@@ -19,7 +33,7 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
   const queue = ASSETS.flatMap((asset) =>
     WIDTHS.map(
       (width) =>
-        `${baseURL}/_next/image?url=${encodeURIComponent(`/slides/${asset}`)}&w=${width}&q=${QUALITY}`,
+        `${baseURL}/_next/image?url=${encodeURIComponent(asset)}&w=${width}&q=${QUALITY}`,
     ),
   );
 

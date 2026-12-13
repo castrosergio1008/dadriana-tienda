@@ -19,9 +19,18 @@
 # REQUIRED CHECKS in GitHub branch protection for `main` (GitHub requires JOB
 # names, not step names):
 #   secrets (gitleaks), detect, lint, typecheck, unit, integration, build,
-#   bundle budget, audit, e2e (Playwright + axe).
+#   bundle budget, check-images, audit, e2e (Playwright + axe), admin e2e
+#   (Playwright).
+#   The `check-images` job is the DD-MEDIA-01 F3 image gate (Qualis H3): it
+#   migrates an ephemeral PostgreSQL, backfills the 16 canonical assets with an
+#   in-memory storage adapter (CI never holds R2 credentials) and runs the
+#   mode-aware gate in both `db` and `local` modes.
 #   The `e2e (Playwright + axe)` job contains the e2e smoke/full and the a11y
 #   steps: requiring that one job covers BOTH "e2e smoke" and "a11y".
+#   The `admin e2e (Playwright)` job is a separate required check: it applies
+#   the Prisma migrations to its own ephemeral PostgreSQL service and runs the
+#   admin UI suite (`npm run test:e2e:admin`), which needs the media/admin
+#   tables that the DB-free storefront E2E job never creates.
 #   Also require 1 LGTM from forge-reviewer and forge-sentinel OK for
 #   data/secret/header/auth changes, configured in GitHub Branch Protection.
 #   There is no CODEOWNERS file in this repo, so that human gate cannot be
@@ -94,36 +103,26 @@ jobs:
     name: secrets (gitleaks)
     # Always runs: this job never depends on package.json (F-8, H-8).
     runs-on: ubuntu-latest
-    env:
-      # Embedded config: skip the historical prototype dependencies; no extra
-      # config file is needed and default gitleaks rules stay enabled.
-      GITLEAKS_CONFIG_TOML: |
-        title = "MVP CI secret scan"
-
-        [extend]
-        useDefault = true
-
-        [[allowlists]]
-        description = "Historical prototype dependencies are not MVP application code"
-        paths = ['''(^|/)node_modules/''']
     steps:
       - name: Check out repository with full history
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
 
+      # `.gitleaks.toml` extends the default rules with the R2/Turnstile
+      # credential rules (C1) and skips historical node_modules artifacts.
       - name: Scan working tree for secrets
         run: |
-          docker run --rm -e GITLEAKS_CONFIG_TOML -v "$PWD:/repo" -w /repo \
-            "$GITLEAKS_IMAGE" dir --no-banner --redact --max-target-megabytes 5 \
-            --exit-code 1 /repo
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            "$GITLEAKS_IMAGE" dir --config /repo/.gitleaks.toml --no-banner --redact \
+            --max-target-megabytes 5 --exit-code 1 /repo
 
       - name: Scan Git history when commits exist
         run: |
           if git rev-parse --verify HEAD >/dev/null 2>&1; then
-            docker run --rm -e GITLEAKS_CONFIG_TOML -v "$PWD:/repo" -w /repo \
-              "$GITLEAKS_IMAGE" git --no-banner --redact --max-target-megabytes 5 \
-              --exit-code 1 /repo
+            docker run --rm -v "$PWD:/repo" -w /repo \
+              "$GITLEAKS_IMAGE" git --config /repo/.gitleaks.toml --no-banner --redact \
+              --max-target-megabytes 5 --exit-code 1 /repo
           else
             echo "No commits yet: history scan skipped after a clean working-tree scan."
           fi
@@ -279,6 +278,73 @@ jobs:
       - name: Integration tests
         run: npm run test:integration
 
+  # Image gate (DD-MEDIA-01 F3 / B3.2, Qualis H3). Required check. It reuses an
+  # ephemeral PostgreSQL, applies the expand-only migrations, backfills the 16
+  # canonical assets with the in-memory storage adapter (CI has no R2
+  # credentials) and runs the gate in both modes: `db` (mandatory slots + weight
+  # budget) and `local` (duplicates, unreferenced files, tracked archives).
+  check-images:
+    name: check-images
+    needs: [detect, secrets]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.4-alpine@sha256:5660c2cbfea50c7a9127d17dc4e48543eedd3d7a41a595a2dfa572471e37e64c
+        env:
+          POSTGRES_USER: mvp
+          POSTGRES_PASSWORD: mvp
+          POSTGRES_DB: mvp_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mvp -d mvp_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://mvp:mvp@127.0.0.1:5432/mvp_test
+      NEXT_PUBLIC_MEDIA_CDN_HOST: pub-example.r2.dev
+      BACKFILL_STORAGE: memory
+      NODE_ENV: test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Cache npm downloads
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies (npm ci)
+        run: npm ci
+      - name: Apply Prisma migrations (ephemeral database)
+        run: npx prisma migrate deploy
+      - name: Backfill canonical assets (CI memory storage)
+        run: node prisma/backfill-home-media.mjs
+      # Each mode writes its own report: the `local` run must not overwrite the
+      # `db` evidence (distinct artifact names below).
+      - name: Image gate (db mode, mandatory slots + weight budget)
+        run: npm run check:images -- --mode=db --report=test-results/check-images-db.json
+      - name: Image gate (local mode, duplicates + references)
+        run: npm run check:images -- --mode=local --report=test-results/check-images-local.json
+      - name: Upload image-gate db report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: check-images-db-report
+          path: test-results/check-images-db.json
+          if-no-files-found: warn
+      - name: Upload image-gate local report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: check-images-local-report
+          path: test-results/check-images-local.json
+          if-no-files-found: warn
+
   build:
     name: build
     needs: [detect, secrets]
@@ -418,3 +484,51 @@ jobs:
           done
       - name: axe accessibility checks (0 critical / serious)
         run: npm run test:a11y
+
+  # Admin UI E2E (DD-MEDIA-01 F2.6/F2.7). Separate from the storefront E2E
+  # job because it owns an ephemeral PostgreSQL service and applies the media
+  # schema before running; the storefront job deliberately runs DB-free.
+  admin-e2e:
+    name: admin e2e (Playwright)
+    needs: [detect, secrets]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.4-alpine@sha256:5660c2cbfea50c7a9127d17dc4e48543eedd3d7a41a595a2dfa572471e37e64c
+        env:
+          POSTGRES_USER: mvp
+          POSTGRES_PASSWORD: mvp
+          POSTGRES_DB: mvp_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mvp -d mvp_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://mvp:mvp@127.0.0.1:5432/mvp_test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Cache npm downloads
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies (npm ci)
+        run: npm ci
+      # The admin specs seed `media`, `media_assignments`, `admin_sessions`,
+      # `admin_audit` and `rate_limit_events` directly through Prisma, so the
+      # schema must exist before Playwright starts. `migrate deploy` is the
+      # non-interactive, expand-only path (never `db push`).
+      - name: Apply Prisma migrations (ephemeral database)
+        run: npx prisma migrate deploy
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+      - name: Admin E2E (login, gallery, assignments, axe)
+        run: npm run test:e2e:admin

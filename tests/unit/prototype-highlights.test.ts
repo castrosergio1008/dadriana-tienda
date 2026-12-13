@@ -96,3 +96,19 @@ describe('prototype highlights (DD-HOME-20)', () => {
     }
   });
 });
+
+describe('PrototypeHighlights chevrons (visual regression)', () => {
+  const componentSource = readFileSync(
+    join(process.cwd(), 'components/PrototypeHighlights.tsx'),
+    'utf8',
+  );
+
+  it('keeps the approved left and right chevron paths', () => {
+    expect(componentSource).toContain('<path d="m15 18-6-6 6-6" />');
+    expect(componentSource).toContain('<path d="m9 18l6-6-6-6" />');
+  });
+
+  it('never reintroduces the mirrored right chevron', () => {
+    expect(componentSource).not.toContain('m9 18-6-6-6 6');
+  });
+});

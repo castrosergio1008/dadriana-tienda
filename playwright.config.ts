@@ -8,6 +8,10 @@ import { defineConfig, devices } from '@playwright/test';
 // separate, documented job, never the default E2E path).
 const localBaseURL = 'http://127.0.0.1:3000';
 
+// The legacy hero specs were aligned to the four-slide manifest, the real
+// prev/next arrow controls and the ten production assets (DD-MEDIA-01 §4.7.3);
+// the previous quarantine was removed together with that correction.
+
 export default defineConfig({
   testDir: './tests/e2e',
   // QA-EXC-28-01: warm the next/image variants once before parallel workers

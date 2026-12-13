@@ -123,9 +123,9 @@ test('HOME-E2E-20: six factual cards are always visible in the approved order @s
   // them from the server source rather than from a DB-free DOM snapshot.
   const pageSource = readFileSync(join(process.cwd(), 'app/page.tsx'), 'utf8');
   expect(pageSource.indexOf('<EditorialBanner />')).toBeLessThan(
-    pageSource.indexOf('<PrototypeHighlights />'),
+    pageSource.indexOf('<PrototypeHighlights'),
   );
-  expect(pageSource.indexOf('<PrototypeHighlights />')).toBeLessThan(
+  expect(pageSource.indexOf('<PrototypeHighlights')).toBeLessThan(
     pageSource.indexOf('<SectionFrame'),
   );
 });

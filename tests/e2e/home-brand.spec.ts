@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { homeMediaFixture } from '../helpers/home-media-fixture';
+
 const LOGO_PATH = '/brand/logo.png';
 const HEADER_ALT = "D'Adriana Tienda, ir al inicio";
 const FOOTER_ALT = "D'Adriana Tienda";
@@ -93,10 +95,13 @@ test.describe('HOME-E2E-26 — brand logo @smoke', () => {
       };
 
       await expectNoOverflow();
-      for (const slide of [2, 3, 4, 5, 1]) {
-        await page
-          .getByRole('button', { name: `Ir a la diapositiva ${slide} de 5` })
-          .click();
+      const next = page.getByRole('button', {
+        name: homeMediaFixture.nextLabel,
+        exact: true,
+      });
+      // Walk every slide of the four-slide manifest with the real control.
+      for (let step = 0; step < homeMediaFixture.slideCount; step += 1) {
+        await next.click();
         await expectNoOverflow();
       }
     });

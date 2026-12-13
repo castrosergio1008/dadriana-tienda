@@ -23,6 +23,9 @@ pnpm-debug.log*
 # OS files
 .DS_Store
 
+# Client deliverables / archives that must never be versioned (OB-6, DD-MEDIA-01 §4.8)
+*.zip
+
 # Secrets: ignore every .env variant, keep the documented template (H-8)
 .env*
 !.env.example
