@@ -20,7 +20,7 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import {
   DeleteObjectCommand,
@@ -150,17 +150,22 @@ export async function runPreflight({
     }
   }
 
-  // 4. Write probe: put a canary, read its metadata, delete it.
+  // 4. Write probe: put a canary, read its metadata, delete it. The app upload
+  // path (`lib/media-storage.ts`) rejects a PutObject whose response does not
+  // echo `ChecksumSHA256`, so the probe must exercise that exact contract: a
+  // bucket that ignores the checksum would pass a naive probe and then fail
+  // every real upload with STORAGE_FAILED.
   const canaryKey = `media/${randomUUID()}/original.png`;
   const canary = canaryPng ?? (await sharp({
     create: { width: 8, height: 8, channels: 3, background: '#ffffff' },
   }).png().toBuffer());
+  const canaryChecksum = createHash('sha256').update(canary).digest('base64');
   let canaryUploaded = false;
   if (s3 === null) {
     add('write-probe', 'Object Write works (put + head + delete)', 'skip', 'no S3 client available');
   } else {
     try {
-      await s3.send(
+      const putResult = await s3.send(
         new PutObjectCommand({
           Bucket: config.bucket,
           Key: canaryKey,
@@ -168,11 +173,21 @@ export async function runPreflight({
           ContentType: 'image/png',
           CacheControl: 'public, max-age=31536000, immutable',
           ContentDisposition: 'inline',
+          ChecksumSHA256: canaryChecksum,
         }),
       );
       canaryUploaded = true;
       await s3.send(new HeadObjectCommand({ Bucket: config.bucket, Key: canaryKey }));
-      add('write-probe', 'Object Write works (put + head + delete)', 'pass', `canary=${canaryKey}`);
+      if (putResult?.ChecksumSHA256 !== canaryChecksum) {
+        add(
+          'write-probe',
+          'Object Write works (put + head + delete)',
+          'fail',
+          'R2 did not echo ChecksumSHA256; the app upload path would reject with STORAGE_FAILED',
+        );
+      } else {
+        add('write-probe', 'Object Write works (put + head + delete)', 'pass', `canary=${canaryKey}; checksum=sha256:ok`);
+      }
     } catch (error) {
       add(
         'write-probe',
@@ -391,14 +406,26 @@ export async function runPreflight({
     );
   } else {
     const source = readFileSync(nextConfigPath, 'utf8');
+    // Match the actual directive line, not a commented-out example: a loose
+    // whole-file regex can be satisfied by a comment and report a false pass.
+    // The CSP derives the host through `mediaImgSource`, so validate that chain
+    // (directive -> derived source -> NEXT_PUBLIC_MEDIA_CDN_HOST).
+    const codeLines = source.split('\n').filter((line) => !line.trimStart().startsWith('//'));
+    const imgSrcLine = codeLines.find((line) => line.includes('img-src'));
+    const hostSourceBound = codeLines.some((line) =>
+      /parseMediaCdnHost\(.*NEXT_PUBLIC_MEDIA_CDN_HOST/.test(line),
+    );
     const ok =
-      source.includes('NEXT_PUBLIC_MEDIA_CDN_HOST') &&
-      /img-src[^;]*NEXT_PUBLIC_MEDIA_CDN_HOST/.test(source);
+      imgSrcLine !== undefined &&
+      (imgSrcLine.includes('mediaImgSource') || imgSrcLine.includes('NEXT_PUBLIC_MEDIA_CDN_HOST')) &&
+      hostSourceBound;
     add(
       'csp-host',
       'next.config.ts allowlists the CDN host in img-src',
       ok ? 'pass' : 'fail',
-      ok ? 'img-src uses NEXT_PUBLIC_MEDIA_CDN_HOST' : 'img-src does not reference NEXT_PUBLIC_MEDIA_CDN_HOST',
+      ok
+        ? 'img-src derives the CDN host from NEXT_PUBLIC_MEDIA_CDN_HOST'
+        : 'img-src does not reference the CDN host derived from NEXT_PUBLIC_MEDIA_CDN_HOST',
     );
   }
 

@@ -5,6 +5,9 @@ import {
   ListObjectsV2Command,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -27,7 +30,9 @@ const ORIGIN_ENV = {
 
 const CANARY = Buffer.from('fake-png-bytes');
 
-function fakeS3(options: { listError?: unknown; putError?: unknown } = {}): PreflightS3 {
+function fakeS3(
+  options: { listError?: unknown; putError?: unknown; checksumEcho?: boolean } = {},
+): PreflightS3 {
   return {
     async send(command: unknown) {
       if (command instanceof HeadBucketCommand) {
@@ -39,7 +44,8 @@ function fakeS3(options: { listError?: unknown; putError?: unknown } = {}): Pref
       }
       if (command instanceof PutObjectCommand) {
         if (options.putError !== undefined) throw options.putError;
-        return { $metadata: { httpStatusCode: 200 } };
+        const checksum = options.checksumEcho === false ? undefined : command.input.ChecksumSHA256;
+        return { $metadata: { httpStatusCode: 200 }, ChecksumSHA256: checksum };
       }
       if (command instanceof HeadObjectCommand) {
         return { $metadata: { httpStatusCode: 200 } };
@@ -160,6 +166,55 @@ describe('runPreflight (origin mode)', () => {
     expect(result.ok).toBe(true);
     expect(log.lines.join('\n')).not.toContain('app-secret');
     expect(log.lines.join('\n')).not.toContain('op-token');
+  });
+
+  it('fails the write probe when R2 does not echo ChecksumSHA256', async () => {
+    const result = await runPreflight({
+      env: ORIGIN_ENV,
+      s3: fakeS3({
+        checksumEcho: false,
+        listError: { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } },
+      }),
+      r2: fakeR2({ managed: { domain: 'pub-example.r2.dev', enabled: true } }),
+      fetchImpl: fakeFetch().fetchImpl,
+      canaryPng: CANARY,
+      logger: logger(),
+    });
+    expect(statuses(result)['write-probe']).toBe('fail');
+    expect(result.ok).toBe(false);
+  });
+
+  it('fails csp-host when only a comment mentions the CDN host', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'preflight-csp-'));
+    const configPath = path.join(dir, 'next.config.ts');
+    writeFileSync(
+      configPath,
+      [
+        '// img-src must include NEXT_PUBLIC_MEDIA_CDN_HOST here',
+        'const csp = ["default-src \'self\'"];',
+        'export default {',
+        '  headers: async () => [{',
+        '    source: "/(.*)",',
+        '    headers: [{ key: "Content-Security-Policy", value: csp.join("; ") }],',
+        '  }],',
+        '};',
+        '',
+      ].join('\n'),
+    );
+    try {
+      const result = await runPreflight({
+        env: ORIGIN_ENV,
+        s3: fakeS3({ listError: { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } } }),
+        r2: fakeR2({ managed: { domain: 'pub-example.r2.dev', enabled: true } }),
+        fetchImpl: fakeFetch().fetchImpl,
+        canaryPng: CANARY,
+        logger: logger(),
+        nextConfigPath: configPath,
+      });
+      expect(statuses(result)['csp-host']).toBe('fail');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('fails the r2.dev HTTP probe when the canary is not downloadable in origin mode', async () => {
