@@ -1,0 +1,58 @@
+# Repository secret-scanning rules (DD-MEDIA-01 C1).
+#
+# Default gitleaks rules stay enabled; the four rules below add exact,
+# env-var-anchored detection for the R2 and Turnstile credentials documented in
+# `.env.example`. Values are matched only after the variable name so public
+# placeholders (`<VALUE>`) and the site key (public by design) are ignored.
+title = "APEX FORGE repository secret scan"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Historical prototype dependencies are not MVP application code"
+paths = ['''(^|/)node_modules/''']
+
+# The media-admin tests reuse one well-known synthetic UUIDv4 fixture
+# (`123e4567-e89b-12d3-a456-426614174000`) as an Idempotency-Key/media id. It is
+# not a credential, but the default `generic-api-key` rule flags it because the
+# `Idempotency-Key` header name matches its keyword.
+#
+# The allowlist is the exact UUID, scoped to the `generic-api-key` rule. It must
+# NOT use `paths`: gitleaks v8.30.1's file-source prefilter (`shouldSkipPath`)
+# skips an entire file whenever an allowlist declares `paths`, regardless of
+# `condition`/`regexes`, which would hide every other secret in those files.
+# A `targetRules` + `regexes` entry is evaluated per finding, so it suppresses
+# only this synthetic value and leaves all other detection intact.
+[[allowlists]]
+description = "Synthetic test UUID fixture used by the media-admin tests (not a credential)"
+targetRules = ["generic-api-key"]
+regexes = ['''^123e4567-e89b-12d3-a456-426614174000$''']
+
+[[rules]]
+id = "cloudflare-r2-access-key-id"
+description = "Cloudflare R2 access key id"
+regex = '''(?i)\bR2_ACCESS_KEY_ID\b\s*[:=]\s*["']?([A-Za-z0-9_-]{16,})["']?'''
+secretGroup = 1
+keywords = ["r2_access_key_id"]
+
+[[rules]]
+id = "cloudflare-r2-secret-access-key"
+description = "Cloudflare R2 secret access key"
+regex = '''(?i)\bR2_SECRET_ACCESS_KEY\b\s*[:=]\s*["']?([A-Za-z0-9_./+=-]{32,})["']?'''
+secretGroup = 1
+keywords = ["r2_secret_access_key"]
+
+[[rules]]
+id = "cloudflare-r2-api-token"
+description = "Cloudflare R2 operational API token"
+regex = '''(?i)\bR2_API_TOKEN\b\s*[:=]\s*["']?([A-Za-z0-9_.:-]{20,})["']?'''
+secretGroup = 1
+keywords = ["r2_api_token"]
+
+[[rules]]
+id = "cloudflare-turnstile-secret-key"
+description = "Cloudflare Turnstile server secret key"
+regex = '''(?i)\bTURNSTILE_SECRET_KEY\b\s*[:=]\s*["']?([A-Za-z0-9_./+=-]{20,})["']?'''
+secretGroup = 1
+keywords = ["turnstile_secret_key"]

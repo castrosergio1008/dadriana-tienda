@@ -16,3 +16,119 @@ model AppConfig {
 
   @@map("app_config")
 }
+
+// --- DD-MEDIA-01: Home media admin (F1 foundations) ---
+// Added as a pure expansion: no column, default or constraint of `app_config`
+// changes. Every model below is new and maps to a new table.
+
+/// Scope of an assignment. `PRODUCT` is reserved for the future catalog
+/// (`ProductMedia`); no consumer exists today (DD-MEDIA-01 section 4.2.1).
+enum MediaScope {
+  HOME
+  PRODUCT
+}
+
+/// Logical Home slot a media item can occupy.
+enum MediaSlot {
+  HERO_DESKTOP
+  HERO_MOBILE
+  LOGO
+  OG_IMAGE
+  EDITORIAL_BANNER
+  HIGHLIGHT
+}
+
+/// Canonical media library. `url` is a materialized view of
+/// `https://${host}/${storageKey}`; the loader is the delivery authority and
+/// the host can change without rewriting rows (scripts/refresh-media-urls.mjs).
+model Media {
+  id             String   @id @default(uuid()) @db.Uuid
+  storageKey     String   @unique @db.VarChar(400) // "media/<uuid>/original.jpg"
+  url            String   @db.VarChar(600)
+  mimeType       String   @db.VarChar(100) // image/jpeg | image/png | image/webp | image/avif
+  width          Int
+  height         Int
+  bytes          Int
+  alt            String?  @db.VarChar(255)
+  checksum       String   @db.VarChar(64) // sha256 hex of the sanitized bytes
+  idempotencyKey String?  @unique @db.VarChar(36) // UUID; repeated key returns 200
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  assignments MediaAssignment[]
+
+  @@index([bytes]) // feeds the CI image-weight budget
+  @@map("media")
+}
+
+/// Links a media item to a Home slot (or, in the future, a product).
+model MediaAssignment {
+  id        String     @id @default(uuid()) @db.Uuid
+  mediaId   String     @db.Uuid
+  scope     MediaScope @default(HOME)
+  slot      MediaSlot
+  refKey    String?    @db.VarChar(200) // highlight slug or banner key
+  position  Int        @default(0)
+  alt       String?    @db.VarChar(255) // overrides Media.alt
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([scope, slot, position]) // one image per position
+  // Already indexes `mediaId`; a redundant @@index([mediaId]) is deliberately
+  // omitted (Rev N6).
+  @@unique([mediaId, scope, slot])
+  @@index([slot, position])
+  @@map("media_assignments")
+}
+
+/// Server-side session registry. Logout and secret rotation revoke rows here;
+/// the signed cookie alone is never trusted (SEC-004).
+model AdminSession {
+  jti       String    @id @db.Uuid
+  adminId   String    @db.VarChar(120)
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?   @db.VarChar(255)
+  createdAt DateTime  @default(now())
+
+  @@index([adminId])
+  @@map("admin_sessions")
+}
+
+/// Append-only audit trail (SEC-017). Never stores customer data. `ipHash` is
+/// sha256(ip + salt), truncated; the raw IP is never persisted.
+model AdminAudit {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String   @db.VarChar(120) // "admin" or username
+  actorType  String   @db.VarChar(40) // ADMIN | SYSTEM
+  action     String   @db.VarChar(80) // media.upload, auth.login, ...
+  entityType String   @db.VarChar(80) // media, media_assignment, home
+  entityId   String?  @db.VarChar(200)
+  before     Json?
+  after      Json?
+  userAgent  String?  @db.VarChar(255)
+  ipHash     String?  @db.VarChar(64)
+  /// SEC-017 hash chain (append-only integrity). `rowHash` is
+  /// sha256(prevHash + canonical(row)); `prevHash` is the previous row's hash.
+  /// Rows written before this column existed have NULL hashes.
+  prevHash   String?  @db.VarChar(64)
+  rowHash    String?  @db.VarChar(64)
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@map("admin_audit")
+}
+
+/// Fixed-window rate-limit counter. Rows are purged once `windowEnd` passes;
+/// no history is retained (SEC-011, C3).
+model RateLimitEvent {
+  key       String   @id @db.VarChar(200) // e.g. "login:<ipHash>:<username>"
+  count     Int      @default(0)
+  windowEnd DateTime
+  updatedAt DateTime @updatedAt
+
+  @@map("rate_limit_events")
+}

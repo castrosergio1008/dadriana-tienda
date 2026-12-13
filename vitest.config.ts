@@ -1,14 +1,15 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 
-// Playwright specs (default and dynamic suites) and the database-backed tests
-// have their own runners: `npm run test:e2e`, `npm run test:e2e:dynamic` and
-// `npm run test:integration` respectively.
+// Playwright specs (storefront, dynamic and admin suites) and the database-backed
+// tests have their own runners: `npm run test:e2e`, `npm run test:e2e:dynamic`,
+// `npm run test:e2e:admin` and `npm run test:integration` respectively.
 export default defineConfig({
   test: {
     exclude: [
       ...configDefaults.exclude,
       'tests/e2e/**',
       'tests/dynamic-e2e/**',
+      'tests/admin-e2e/**',
       'tests/integration/**',
       // Historical prototype scripts are not part of the MVP unit suite.
       'prototipo/**',
@@ -36,6 +37,24 @@ export default defineConfig({
         // own gate; the global 70% alone would hide a regression here.
         'lib/hero-playback.ts': {
           statements: 90,
+          lines: 90,
+          branches: 85,
+          functions: 90,
+        },
+        // DD-MEDIA-01 §7 (Qualis H5): the new security-critical modules keep a
+        // stricter documented gate of >=90% lines. media-validation keeps its
+        // branch gate lower because the AVIF-unsupported and decode-timeout
+        // branches are runtime-dependent.
+        'lib/media-validation.ts': {
+          lines: 90,
+          functions: 90,
+        },
+        'lib/media-content.ts': {
+          lines: 90,
+          branches: 85,
+          functions: 90,
+        },
+        'lib/admin-auth.ts': {
           lines: 90,
           branches: 85,
           functions: 90,

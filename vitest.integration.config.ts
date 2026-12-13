@@ -11,6 +11,9 @@ export default defineConfig({
       'server-only': fileURLToPath(
         new URL('./node_modules/server-only/empty.js', import.meta.url),
       ),
+      // Match the tsconfig `@/*` path alias so route handlers can be imported
+      // directly by the integration tests.
+      '@': fileURLToPath(new URL('./', import.meta.url)),
     },
   },
   test: {

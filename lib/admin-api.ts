@@ -1,0 +1,178 @@
+// DD-MEDIA-01 section 4.6.2: admin UI API contract shared by the client
+// components. This module is client-safe: it only declares wire types and the
+// fetch helpers. No server-only module is imported here.
+
+import type { MediaSlotValue } from './media-content';
+
+export type MediaAssignmentDto = {
+  slot: MediaSlotValue;
+  position: number;
+  refKey: string | null;
+  alt: string | null;
+};
+
+export type MediaItem = {
+  id: string;
+  url: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  bytes: number;
+  checksum: string;
+  alt: string | null;
+  assignment: MediaAssignmentDto | null;
+  /** Every assignment (a hero has two: desktop + mobile), sorted by position. */
+  assignments: MediaAssignmentDto[];
+};
+
+export type HomeAssignment = {
+  mediaId: string;
+  slot: MediaSlotValue;
+  position: number;
+  refKey: string | null;
+  alt: string | null;
+  effectiveAlt: string | null;
+  url: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  bytes: number;
+};
+
+export type MediaListResponse = {
+  items: MediaItem[];
+  nextCursor: string | null;
+};
+
+export type HomeAssignmentsResponse = {
+  assignments: HomeAssignment[];
+};
+
+export type ApiOk<T> = { ok: true; data: T };
+export type ApiErr = {
+  ok: false;
+  error: { code: string; message: string; details?: unknown };
+};
+export type ApiResponse<T> = ApiOk<T> | ApiErr;
+
+/** Every admin mutation must carry this header plus a same-origin Origin. */
+export const ADMIN_REQUEST_HEADER = 'x-admin-request';
+
+export function isApiError(payload: unknown): payload is ApiErr {
+  return (
+    typeof payload === 'object' &&
+    payload !== null &&
+    (payload as { ok?: unknown }).ok === false
+  );
+}
+
+/**
+ * Presentation layer for server errors (DD-MEDIA-01 §4.6.2): the API envelope
+ * carries an English `message` for logs, but the admin UI is Spanish. The
+ * dictionary maps the stable `code` to the user-facing copy; an unknown code or
+ * a non-envelope payload falls back to the caller-provided generic message.
+ */
+export const ADMIN_ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  UNAUTHORIZED: 'Debes iniciar sesión para continuar.',
+  FORBIDDEN: 'No tienes permiso para realizar esta acción.',
+  NOT_FOUND: 'No se encontró el recurso solicitado.',
+  IDEMPOTENCY_CONFLICT: 'La petición ya fue procesada con otro contenido.',
+  SLOT_CONFLICT: 'La posición ya está ocupada en ese slot.',
+  TOO_LARGE: 'El archivo supera el tamaño máximo permitido.',
+  UNSUPPORTED_TYPE: 'El tipo de archivo no es compatible.',
+  INVALID_FILE: 'El archivo no es una imagen válida.',
+  INVALID_DIMENSIONS: 'Las dimensiones de la imagen no son válidas.',
+  INVALID_IDEMPOTENCY_KEY: 'La clave de idempotencia no es válida.',
+  INVALID_CREDENTIALS: 'Usuario o contraseña incorrectos.',
+  INVALID_REQUEST: 'La solicitud no es válida.',
+  ADMIN_DISABLED: 'El panel de administración está desactivado.',
+  UPLOAD_DISABLED: 'La subida de archivos está desactivada.',
+  RATE_LIMITED: 'Demasiados intentos. Inténtalo de nuevo más tarde.',
+  TURNSTILE_FAILED: 'No se pudo completar la verificación de seguridad.',
+  TURNSTILE_UNAVAILABLE:
+    'El servicio de verificación no está disponible. Inténtalo de nuevo.',
+  STORAGE_FAILED: 'No se pudo guardar el archivo. Inténtalo de nuevo.',
+  STORAGE_NOT_CONFIGURED: 'El almacenamiento de imágenes no está configurado.',
+  MEDIA_ASSIGNED: 'El medio está asignado y debe desasignarse primero.',
+  MEDIA_HOST_INVALID: 'El host de medios no está configurado correctamente.',
+  INVALID_SLOT: 'El slot no es válido.',
+  INVALID_REF_KEY: 'La clave de referencia no es válida.',
+  INVALID_POSITION: 'La posición no es válida.',
+  INVALID_ALT: 'El texto alternativo no es válido.',
+  INVALID_MEDIA_ID: 'El identificador del medio no es válido.',
+  INVALID_ASSIGNMENTS: 'Las asignaciones no son válidas.',
+  INTERNAL: 'Ocurrió un error interno. Inténtalo de nuevo.',
+};
+
+/** Parses an error envelope into a human-readable Spanish message by code. */
+export function apiErrorMessage(payload: unknown, fallback: string): string {
+  if (isApiError(payload)) {
+    const code = payload.error?.code;
+    if (typeof code === 'string') {
+      const translated = ADMIN_ERROR_MESSAGES[code];
+      if (translated !== undefined) return translated;
+    }
+  }
+  return fallback;
+}
+
+export function adminCredentials(init: RequestInit = {}): RequestInit {
+  return { ...init, credentials: 'same-origin' };
+}
+
+export function jsonAdminRequest(
+  method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+  body: unknown,
+): RequestInit {
+  return adminCredentials({
+    method,
+    headers: {
+      [ADMIN_REQUEST_HEADER]: '1',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+export function multipartAdminRequest(formData: FormData): RequestInit {
+  // Do not set Content-Type: the browser adds the multipart boundary.
+  return adminCredentials({
+    method: 'POST',
+    headers: { [ADMIN_REQUEST_HEADER]: '1' },
+    body: formData,
+  });
+}
+
+/**
+ * Parses a JSON envelope. A malformed body is not an API error code: it is a
+ * transport/contract failure, so it stays out of `ADMIN_ERROR_MESSAGES` and the
+ * caller supplies the Spanish fallback. The parser itself is English-only.
+ */
+export async function parseApiResponse<T>(response: Response): Promise<ApiResponse<T>> {
+  try {
+    return (await response.json()) as ApiResponse<T>;
+  } catch {
+    return {
+      ok: false,
+      error: { code: 'INVALID_RESPONSE', message: 'The response body is not valid JSON.' },
+    };
+  }
+}
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  const mib = bytes / (1024 * 1024);
+  if (mib < 1) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${mib.toFixed(2)} MiB`;
+}
+
+export function mediaLabel(item: MediaItem): string {
+  if (item.alt && item.alt.trim().length > 0) return item.alt;
+  const assignment = item.assignments[0] ?? item.assignment;
+  if (assignment) {
+    const slot = assignment.slot.toLowerCase().replace(/_/g, ' ');
+    return `${slot} ${assignment.position}`;
+  }
+  return `${item.width}×${item.height}`;
+}

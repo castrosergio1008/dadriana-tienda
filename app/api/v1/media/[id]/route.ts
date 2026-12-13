@@ -1,0 +1,234 @@
+import { ApiError, jsonResponse, logStructured, newRequestId, okEnvelope } from '@/lib/admin-errors';
+import { getClientIp, hashIp, readUserAgent } from '@/lib/admin-auth';
+import {
+  assertMediaAdminEnabled,
+  authenticateMutation,
+  enforceApiRateLimit,
+  isForeignKeyViolation,
+  isNotFoundError as isPrismaNotFoundError,
+  rateLimitedResponse,
+  readJsonBody,
+  routeErrorResponse,
+  writeAudit,
+} from '@/lib/media-route-utils';
+import {
+  assertMediaNotAssigned,
+  isMediaUuid,
+  toMediaDto,
+  validateAltField,
+} from '@/lib/media-content';
+import { getMediaRuntime } from '@/lib/media-runtime';
+import { isNotFoundError as isObjectNotFoundError, type StorageAdapter } from '@/lib/media-storage';
+
+export const runtime = 'nodejs';
+export const maxDuration = 30;
+
+type RouteContext = { params: Promise<{ id: string }> };
+
+/**
+ * Deletes a stored object with one retry. A 404 is success (idempotent
+ * delete); any other failure is reported so the caller can keep the row.
+ */
+async function deleteObjectWithRetry(
+  storage: StorageAdapter,
+  key: string,
+): Promise<{ ok: true } | { ok: false; errorType: string }> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await storage.delete(key);
+      return { ok: true };
+    } catch (error) {
+      if (isObjectNotFoundError(error)) return { ok: true };
+      if (attempt === 1) {
+        return {
+          ok: false,
+          errorType: error instanceof Error && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(error.name)
+            ? error.name
+            : 'UnknownError',
+        };
+      }
+    }
+  }
+  return { ok: false, errorType: 'UnknownError' };
+}
+
+export async function PATCH(
+  request: Request,
+  context: RouteContext,
+): Promise<Response> {
+  const requestId = newRequestId();
+  try {
+    const runtime = getMediaRuntime();
+    assertMediaAdminEnabled(runtime.env);
+    const session = await authenticateMutation(request, runtime);
+
+    const apiLimit = await enforceApiRateLimit(runtime, session.jti);
+    if (!apiLimit.allowed) return rateLimitedResponse(apiLimit);
+
+    const { id } = await context.params;
+    if (!isMediaUuid(id)) {
+      throw new ApiError(422, 'INVALID_MEDIA_ID', 'The media id must be a UUID.');
+    }
+
+    const body = await readJsonBody(request);
+    const record =
+      typeof body === 'object' && body !== null && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : null;
+    if (record === null || !('alt' in record)) {
+      throw new ApiError(422, 'INVALID_ALT', 'The alt field is required.');
+    }
+    // `null` clears the alt text; an absent/empty string normalizes to null.
+    const alt = validateAltField(record.alt);
+
+    const existing = await runtime.prisma.media.findUnique({
+      where: { id },
+      include: { assignments: true },
+    });
+    if (existing === null) {
+      throw new ApiError(404, 'NOT_FOUND', 'The media item was not found.');
+    }
+
+    // SEC-017/M5: the alt edit records the same identity context as delete.
+    const ipHash = hashIp(
+      getClientIp(request.headers, { behindCloudflare: runtime.env.behindCloudflare }),
+      runtime.env.adminIpHashSalt,
+    );
+    const userAgent = readUserAgent(request.headers);
+
+    try {
+      await runtime.prisma.$transaction(async (tx) => {
+        await tx.media.update({ where: { id }, data: { alt } });
+        await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
+          action: 'media.alt',
+          entityType: 'media',
+          entityId: id,
+          before: { alt: existing.alt },
+          after: { alt },
+          userAgent,
+          ipHash,
+        });
+      });
+    } catch (error) {
+      if (isPrismaNotFoundError(error)) {
+        throw new ApiError(404, 'NOT_FOUND', 'The media item was not found.');
+      }
+      throw error;
+    }
+
+    const updated = await runtime.prisma.media.findUnique({
+      where: { id },
+      include: { assignments: true },
+    });
+    return jsonResponse(okEnvelope(toMediaDto(updated ?? existing)), { status: 200 });
+  } catch (error) {
+    return routeErrorResponse(error, requestId, 'media-patch');
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  context: RouteContext,
+): Promise<Response> {
+  const requestId = newRequestId();
+  try {
+    const runtime = getMediaRuntime();
+    assertMediaAdminEnabled(runtime.env);
+    const session = await authenticateMutation(request, runtime);
+
+    const apiLimit = await enforceApiRateLimit(runtime, session.jti);
+    if (!apiLimit.allowed) return rateLimitedResponse(apiLimit);
+
+    const { id } = await context.params;
+    if (!isMediaUuid(id)) {
+      throw new ApiError(422, 'INVALID_MEDIA_ID', 'The media id must be a UUID.');
+    }
+
+    const existing = await runtime.prisma.media.findUnique({
+      where: { id },
+      include: { assignments: true },
+    });
+    if (existing === null) {
+      throw new ApiError(404, 'NOT_FOUND', 'The media item was not found.');
+    }
+    // OB-8: an assigned medium must be detached before deletion.
+    assertMediaNotAssigned(existing.assignments.length);
+
+    // SEC-011: honour CF-Connecting-IP only when the request provably entered
+    // through Cloudflare, exactly like the other mutations.
+    const ipHash = hashIp(
+      getClientIp(request.headers, { behindCloudflare: runtime.env.behindCloudflare }),
+      runtime.env.adminIpHashSalt,
+    );
+    const userAgent = readUserAgent(request.headers);
+
+    if (runtime.storage !== null) {
+      // Delete the object FIRST. If it cannot be deleted the row is kept so
+      // reconcile-media.mjs can repair it; deleting the row first would lose
+      // the reference needed for reconciliation (M2/M7).
+      const deletion = await deleteObjectWithRetry(runtime.storage, existing.storageKey);
+      if (!deletion.ok) {
+        const errorType = deletion.errorType;
+        await writeAudit(runtime.prisma, { actorId: session.adminId, actorType: 'ADMIN' }, {
+          action: 'media.object_delete_failed',
+          entityType: 'media',
+          entityId: id,
+          before: { url: existing.url, bytes: existing.bytes },
+          after: { errorType },
+          userAgent,
+          ipHash,
+        }).catch(() => undefined);
+        logStructured('media_object_delete_failed', {
+          component: 'media-delete',
+          requestId,
+          errorType,
+          ipHash,
+        });
+        throw new ApiError(
+          500,
+          'STORAGE_FAILED',
+          'The stored object could not be deleted; the media row was kept.',
+        );
+      }
+    }
+
+    try {
+      await runtime.prisma.$transaction(async (tx) => {
+        // Re-check inside the transaction: closes the check-then-act window
+        // between the read above and the row delete.
+        const assigned = await tx.mediaAssignment.count({ where: { mediaId: id } });
+        assertMediaNotAssigned(assigned);
+        await tx.media.delete({ where: { id } });
+        await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
+          action: 'media.delete',
+          entityType: 'media',
+          entityId: id,
+          before: {
+            url: existing.url,
+            mimeType: existing.mimeType,
+            bytes: existing.bytes,
+            checksum: existing.checksum,
+          },
+          userAgent,
+          ipHash,
+        });
+      });
+    } catch (error) {
+      if (isPrismaNotFoundError(error)) {
+        throw new ApiError(404, 'NOT_FOUND', 'The media item was not found.');
+      }
+      if (isForeignKeyViolation(error)) {
+        throw new ApiError(
+          409,
+          'MEDIA_ASSIGNED',
+          'The media item is referenced and cannot be deleted.',
+        );
+      }
+      throw error;
+    }
+
+    return jsonResponse(okEnvelope({ id }), { status: 200 });
+  } catch (error) {
+    return routeErrorResponse(error, requestId, 'media-delete');
+  }
+}
