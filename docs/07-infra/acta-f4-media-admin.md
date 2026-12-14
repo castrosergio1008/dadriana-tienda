@@ -146,7 +146,7 @@ npm run media:reconcile -- --delete --yes
 | `check:images --mode=db` | ✅ PASS (16 asignaciones, 0 duplicados) |
 | `check:images --mode=local` | ✅ PASS (gate de asignaciones omitido con aviso) |
 | `media:preflight` (sin creds) | ⚠️ Falla solo por credenciales ausentes; `csp-host` PASS |
-| Suite unit / typecheck / lint | ✅ 461 / verde / verde |
+| Suite unit / typecheck / lint | ✅ 462 / verde / verde |
 
 **Conclusión:** el cableado está verificado; solo resta ejecutar con las credenciales reales.
 
@@ -154,7 +154,7 @@ npm run media:reconcile -- --delete --yes
 
 ## 9. Hallazgo y corrección: granularidad de tokens R2 (13-dic-2026)
 
-**Hallazgo.** El diseño original (DD-MEDIA-01 §4.3.3 y el preflight) pedía un token S3 de app «sin `ListBucket`», una granularidad que existe en AWS S3 (IAM) pero **no en Cloudflare R2**. R2 solo ofrece cuatro niveles de token S3 (`Admin Read & Write`, `Admin Read only`, `Object Read & Write`, `Object Read only`) y **todos los Object-level ya incluyen `ListObjectsV2`**. Además, los tokens Object **no funcionan contra la API REST de Cloudflare** (`api.cloudflare.com`): para esa API se requiere un **Cloudflare API token** con permiso Admin R2.
+**Hallazgo.** El diseño original (DD-MEDIA-01 §4.3.3 y el preflight) pedía un token S3 de app «sin `ListBucket`», una granularidad que existe en AWS S3 (IAM) pero **no en Cloudflare R2**. R2 solo ofrece cuatro niveles de token S3 (`Admin Read & Write`, `Admin Read only`, `Object Read & Write`, `Object Read only`) y **todos los Object-level ya incluyen `ListObjectsV2`**. Además, los tokens Object **no funcionan contra la API REST de Cloudflare** (`api.cloudflare.com`): para esa API se requiere un **Cloudflare API token** con permiso **Account → R2 → Read/Edit**.
 
 **Corrección aplicada.**
 - `scripts/preflight-media.mjs`: `token-scope` pasa de `fail` a **`warn`** cuando `ListObjectsV2` tiene éxito, explicando que el control equivalente es el **alcance del token a un solo bucket**. Un `AccessDenied` sigue reportando `pass`.

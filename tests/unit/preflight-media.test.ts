@@ -58,7 +58,7 @@ function fakeS3(
       }
       if (command instanceof ListBucketsCommand) {
         if (options.listBucketsOk === true) return { Buckets: [] };
-        // Default: a single-bucket scoped token cannot list buckets.
+        // Default: an account-wide Admin token would list buckets; deny by default.
         throw { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } };
       }
       if (command instanceof DeleteObjectCommand) {
