@@ -58,7 +58,7 @@ El cruce automático código ↔ `.env.example` del 13-dic-2026 confirma que **n
 | `NEXT_PUBLIC_MEDIA_DELIVERY_MODE` | público | Derivada por `next.config.ts`; no se configura a mano. |
 | `BEHIND_CLOUDFLARE` | servidor | `true` solo si la app está tras Cloudflare (anti-spoof de `CF-Connecting-IP`). |
 | `R2_ACCOUNT_ID` · `R2_ENDPOINT` · `R2_REGION` · `R2_BUCKET` · `R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` | servidor | Token S3 de app: **Object Read & Write**, **scoped a un solo bucket**. R2 no permite excluir el listado en sus tokens S3. |
-| `R2_API_TOKEN` | scripts | **Cloudflare API token** (no S3) con **Account → R2 → Read/Edit**. Lo usa la API REST en preflight/reconcile. |
+| `R2_API_TOKEN` | scripts | **Cloudflare API token** (no S3) con **Account → R2 → Read** (mínimo; `Edit` solo para `reconcile --delete`). Lo usa la API REST. |
 | `BACKFILL_STORAGE` | scripts | Vacío en staging/prod; `memory` solo en local/CI. |
 | `ADMIN_USERNAME` · `ADMIN_PASSWORD_HASH` · `ADMIN_SESSION_SECRET` · `ADMIN_IP_HASH_SALT` | servidor | Auth. |
 | `ADMIN_DEV_BYPASS` | servidor | `false` en producción (ignorado si `NODE_ENV=production`). |
@@ -158,8 +158,9 @@ npm run media:reconcile -- --delete --yes
 
 **Corrección aplicada.**
 - `scripts/preflight-media.mjs`: `token-scope` pasa de `fail` a **`warn`** cuando `ListObjectsV2` tiene éxito, explicando que el control equivalente es el **alcance del token a un solo bucket**. Un `AccessDenied` sigue reportando `pass`.
-- `.env.example` y esta acta: `R2_API_TOKEN` se documenta como **Cloudflare API token (Account → R2 → Read/Edit)**; el token S3 como **Object Read & Write scoped a un bucket**.
-- Test actualizado en `tests/unit/preflight-media.test.ts`.
+- `scripts/preflight-media.mjs`: nueva sonda **`token-bucket-scope`** con `ListBuckets` que verifica automáticamente el control compensatorio: un token scoped a un bucket **no** puede listar buckets (`pass`); uno account-wide sí (`warn`). Evidencia real (13-dic-2026): `ListBuckets denied (single-bucket scope)`.
+- `.env.example` y esta acta: `R2_API_TOKEN` se documenta como **Cloudflare API token (Account → R2 → Read**; `Edit` solo para `reconcile --delete`); el token S3 como **Object Read & Write scoped a un bucket**.
+- Tests actualizados en `tests/unit/preflight-media.test.ts`.
 
 **Control compensatorio.** Crear el token S3 con **«Apply to specific buckets only»** y seleccionar únicamente `adriana-media-staging` (nunca «all buckets»). Ese es el blast-radius real en R2.
 

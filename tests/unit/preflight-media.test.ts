@@ -2,6 +2,7 @@ import {
   DeleteObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
+  ListBucketsCommand,
   ListObjectsV2Command,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
@@ -31,7 +32,12 @@ const ORIGIN_ENV = {
 const CANARY = Buffer.from('fake-png-bytes');
 
 function fakeS3(
-  options: { listError?: unknown; putError?: unknown; checksumEcho?: boolean } = {},
+  options: {
+    listError?: unknown;
+    putError?: unknown;
+    checksumEcho?: boolean;
+    listBucketsOk?: boolean;
+  } = {},
 ): PreflightS3 {
   return {
     async send(command: unknown) {
@@ -49,6 +55,11 @@ function fakeS3(
       }
       if (command instanceof HeadObjectCommand) {
         return { $metadata: { httpStatusCode: 200 } };
+      }
+      if (command instanceof ListBucketsCommand) {
+        if (options.listBucketsOk === true) return { Buckets: [] };
+        // Default: a single-bucket scoped token cannot list buckets.
+        throw { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } };
       }
       if (command instanceof DeleteObjectCommand) {
         return {};
@@ -155,6 +166,7 @@ describe('runPreflight (origin mode)', () => {
       'delivery-mode': 'pass',
       bucket: 'pass',
       'token-scope': 'pass',
+      'token-bucket-scope': 'pass',
       'write-probe': 'pass',
       r2dev: 'pass',
       'r2dev-http': 'pass',
@@ -268,6 +280,21 @@ describe('runPreflight (origin mode)', () => {
       logger: logger(),
     });
     expect(statuses(result)['token-scope']).toBe('warn');
+  });
+
+  it('warns when the token can list buckets (account-wide scope)', async () => {
+    const result = await runPreflight({
+      env: ORIGIN_ENV,
+      s3: fakeS3({
+        listBucketsOk: true,
+        listError: { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } },
+      }),
+      r2: fakeR2({ managed: { domain: 'pub-example.r2.dev', enabled: true } }),
+      fetchImpl: fakeFetch().fetchImpl,
+      canaryPng: CANARY,
+      logger: logger(),
+    });
+    expect(statuses(result)['token-bucket-scope']).toBe('warn');
   });
 
   it('fails the critical checks when the operational token is missing', async () => {

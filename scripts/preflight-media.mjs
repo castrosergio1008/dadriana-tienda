@@ -26,6 +26,7 @@ import {
   DeleteObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
+  ListBucketsCommand,
   ListObjectsV2Command,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
@@ -148,6 +149,40 @@ export async function runPreflight({
           'App token object-listing exposure',
           'warn',
           `ListObjectsV2 failed with ${safeErrorType(error)}, not an explicit denial`,
+        );
+      }
+    }
+  }
+
+  // 3b. Bucket-scope probe. R2's real blast-radius control is scoping the token
+  // to one bucket. A token scoped to a single bucket cannot list buckets, while
+  // an account-wide token (Admin or "all buckets") can. This verifies the
+  // compensating control automatically instead of relying on a manual check.
+  if (s3 === null) {
+    add('token-bucket-scope', 'App token is scoped to a single bucket', 'skip', 'no S3 client available');
+  } else {
+    try {
+      await s3.send(new ListBucketsCommand({}));
+      add(
+        'token-bucket-scope',
+        'App token is scoped to a single bucket',
+        'warn',
+        'ListBuckets succeeded: the token is account-wide; recreate it with "Apply to specific buckets only"',
+      );
+    } catch (error) {
+      if (isAccessDenied(error)) {
+        add(
+          'token-bucket-scope',
+          'App token is scoped to a single bucket',
+          'pass',
+          'ListBuckets denied (single-bucket scope)',
+        );
+      } else {
+        add(
+          'token-bucket-scope',
+          'App token is scoped to a single bucket',
+          'warn',
+          `ListBuckets failed with ${safeErrorType(error)}, not an explicit denial`,
         );
       }
     }
