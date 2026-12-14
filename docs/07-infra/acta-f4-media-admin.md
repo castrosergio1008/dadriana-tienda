@@ -169,3 +169,21 @@ npm run media:reconcile -- --delete --yes
 - Confirmar que el token S3 está scoped a un solo bucket.
 
 **Referencia:** `developers.cloudflare.com/r2/api/tokens` (Permissions) y `developers.cloudflare.com/r2/api/s3/tokens` (nota «Object-level API tokens fail against the REST API»).
+
+---
+
+## 10. Hallazgo y corrección: hash bcrypt en `.env` local (14-dic-2026)
+
+**Hallazgo.** Next (`@next/env` + dotenv-expand) **expande `$` en los valores del `.env`**. Un hash bcrypt (`$2b$12$…`) pierde sus `$` y queda vacío o corrupto: el login devuelve `500 "The admin is not configured"` o `401`. Las comillas simples **no** lo protegen, porque dotenv las elimina antes de expandir.
+
+**Corrección.** En el `.env` local, escapar cada `$` como `\$`:
+
+```dotenv
+ADMIN_PASSWORD_HASH=\$2b\$12\$...
+```
+
+En **Vercel/CI** la variable se inyecta directamente en `process.env` y **no** lleva escape.
+
+**Verificación.** Login local con el hash escapado → `200` y cookie `__Host-admin_session` (14-dic-2026); el log de depuración confirmó `hashLen=60`.
+
+**Deuda menor (recomendada):** validar en caliente que `ADMIN_PASSWORD_HASH` parezca bcrypt (`/^\$2[aby]\$\d{2}\$/`) para detectar un hash corrupto al instante y no como un `401` silencioso.
