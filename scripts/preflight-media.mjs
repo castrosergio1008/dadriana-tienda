@@ -154,33 +154,35 @@ export async function runPreflight({
     }
   }
 
-  // 3b. Bucket-scope probe. R2's real blast-radius control is scoping the token
-  // to one bucket. A token scoped to a single bucket cannot list buckets, while
-  // an account-wide token (Admin or "all buckets") can. This verifies the
-  // compensating control automatically instead of relying on a manual check.
+  // 3b. Account-wide-scope probe. `ListBuckets` is an Admin permission in R2, so
+  // a successful listing means the token is account-wide. Object-level tokens
+  // (even "all buckets") cannot list buckets and are reported as a pass here; the
+  // real blast-radius control is creating the token with "Apply to specific
+  // buckets only", which this probe cannot distinguish from an all-buckets Object
+  // token. Keep that scope check as a documented manual control (acta F4).
   if (s3 === null) {
-    add('token-bucket-scope', 'App token is scoped to a single bucket', 'skip', 'no S3 client available');
+    add('token-bucket-scope', 'App token is not account-wide (Admin)', 'skip', 'no S3 client available');
   } else {
     try {
       await s3.send(new ListBucketsCommand({}));
       add(
         'token-bucket-scope',
-        'App token is scoped to a single bucket',
+        'App token is not account-wide (Admin)',
         'warn',
-        'ListBuckets succeeded: the token is account-wide; recreate it with "Apply to specific buckets only"',
+        'ListBuckets succeeded: account-wide Admin token; recreate it with "Apply to specific buckets only"',
       );
     } catch (error) {
       if (isAccessDenied(error)) {
         add(
           'token-bucket-scope',
-          'App token is scoped to a single bucket',
+          'App token is not account-wide (Admin)',
           'pass',
-          'ListBuckets denied (single-bucket scope)',
+          'ListBuckets denied (not an account-wide Admin token)',
         );
       } else {
         add(
           'token-bucket-scope',
-          'App token is scoped to a single bucket',
+          'App token is not account-wide (Admin)',
           'warn',
           `ListBuckets failed with ${safeErrorType(error)}, not an explicit denial`,
         );

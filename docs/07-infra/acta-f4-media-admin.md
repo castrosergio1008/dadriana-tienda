@@ -25,7 +25,7 @@ Que **todo está conectado** para habilitar el admin de imágenes sin redeploy:
 |---|---|---|
 | P1 | Cuenta Cloudflare con bucket R2 | `adriana-media-staging` y `adriana-media-prod` (separados). |
 | P2 | Token S3 de aplicación | `Object Read & Write` sobre **un solo bucket**. R2 no permite excluir el listado en sus tokens S3; el control real es el **alcance a un solo bucket**. |
-| P3 | Token de API `R2_API_TOKEN` | **Cloudflare API token** (no S3) con **Account → R2 → Read/Edit**, para la API REST de `preflight`/`reconcile`. Nunca en la app. |
+| P3 | Token de API `R2_API_TOKEN` | **Cloudflare API token** (no S3) con **Account → R2 → Read** (mínimo; `Edit` solo para `reconcile --delete`), para la API REST de `preflight`/`reconcile`. Nunca en la app. |
 | P4 | `DATABASE_URL` de staging y producción | PostgreSQL. Se aplican migraciones con `prisma migrate deploy` (nunca `db push`). |
 | P5 | Turnstile | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`. |
 | P6 | Admin | Usuario + contraseña (mínimo 12 caracteres, no común) → `ADMIN_PASSWORD_HASH` (bcrypt coste 12). |
@@ -158,7 +158,7 @@ npm run media:reconcile -- --delete --yes
 
 **Corrección aplicada.**
 - `scripts/preflight-media.mjs`: `token-scope` pasa de `fail` a **`warn`** cuando `ListObjectsV2` tiene éxito, explicando que el control equivalente es el **alcance del token a un solo bucket**. Un `AccessDenied` sigue reportando `pass`.
-- `scripts/preflight-media.mjs`: nueva sonda **`token-bucket-scope`** con `ListBuckets` que verifica automáticamente el control compensatorio: un token scoped a un bucket **no** puede listar buckets (`pass`); uno account-wide sí (`warn`). Evidencia real (13-dic-2026): `ListBuckets denied (single-bucket scope)`.
+- `scripts/preflight-media.mjs`: nueva sonda **`token-bucket-scope`** con `ListBuckets` que verifica que el token **no sea Admin account-wide**: un token Admin puede listar buckets (`warn`); si `ListBuckets` se deniega, no es Admin (`pass`). **Limitación honesta:** `ListBuckets` es un permiso Admin, por lo que un token **Object con alcance «all buckets»** tampoco puede listar y queda como `pass`; la verificación del scope real («Apply to specific buckets only») **sigue siendo un control manual documentado**. Evidencia real (13-dic-2026): `ListBuckets denied`.
 - `.env.example` y esta acta: `R2_API_TOKEN` se documenta como **Cloudflare API token (Account → R2 → Read**; `Edit` solo para `reconcile --delete`); el token S3 como **Object Read & Write scoped a un bucket**.
 - Tests actualizados en `tests/unit/preflight-media.test.ts`.
 
