@@ -24,8 +24,8 @@ Que **todo está conectado** para habilitar el admin de imágenes sin redeploy:
 | # | Prerrequisito | Detalle |
 |---|---|---|
 | P1 | Cuenta Cloudflare con bucket R2 | `adriana-media-staging` y `adriana-media-prod` (separados). |
-| P2 | Token S3 de aplicación | `Object Read/Write` sobre **un solo bucket**; **sin** `ListBucket`; sin `DeleteBucket`. |
-| P3 | Token operativo `R2_API_TOKEN` | Con `ListBucket`, **solo** para `scripts/reconcile-media.mjs`. Nunca en la app. |
+| P2 | Token S3 de aplicación | `Object Read & Write` sobre **un solo bucket**. R2 no permite excluir el listado en sus tokens S3; el control real es el **alcance a un solo bucket**. |
+| P3 | Token de API `R2_API_TOKEN` | **Cloudflare API token** (no S3) con **Account → R2 → Read/Edit**, para la API REST de `preflight`/`reconcile`. Nunca en la app. |
 | P4 | `DATABASE_URL` de staging y producción | PostgreSQL. Se aplican migraciones con `prisma migrate deploy` (nunca `db push`). |
 | P5 | Turnstile | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`. |
 | P6 | Admin | Usuario + contraseña (mínimo 12 caracteres, no común) → `ADMIN_PASSWORD_HASH` (bcrypt coste 12). |
@@ -57,8 +57,8 @@ El cruce automático código ↔ `.env.example` del 13-dic-2026 confirma que **n
 | `MEDIA_DELIVERY_MODE` | servidor | `origin` (temporal) o `resized` (dominio). |
 | `NEXT_PUBLIC_MEDIA_DELIVERY_MODE` | público | Derivada por `next.config.ts`; no se configura a mano. |
 | `BEHIND_CLOUDFLARE` | servidor | `true` solo si la app está tras Cloudflare (anti-spoof de `CF-Connecting-IP`). |
-| `R2_ACCOUNT_ID` · `R2_ENDPOINT` · `R2_REGION` · `R2_BUCKET` · `R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` | servidor | Token de aplicación. |
-| `R2_API_TOKEN` | scripts | Token operativo; nunca en la app. |
+| `R2_ACCOUNT_ID` · `R2_ENDPOINT` · `R2_REGION` · `R2_BUCKET` · `R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` | servidor | Token S3 de app: **Object Read & Write**, **scoped a un solo bucket**. R2 no permite excluir el listado en sus tokens S3. |
+| `R2_API_TOKEN` | scripts | **Cloudflare API token** (no S3) con **Account → R2 → Read/Edit**. Lo usa la API REST en preflight/reconcile. |
 | `BACKFILL_STORAGE` | scripts | Vacío en staging/prod; `memory` solo en local/CI. |
 | `ADMIN_USERNAME` · `ADMIN_PASSWORD_HASH` · `ADMIN_SESSION_SECRET` · `ADMIN_IP_HASH_SALT` | servidor | Auth. |
 | `ADMIN_DEV_BYPASS` | servidor | `false` en producción (ignorado si `NODE_ENV=production`). |
@@ -149,3 +149,22 @@ npm run media:reconcile -- --delete --yes
 | Suite unit / typecheck / lint | ✅ 461 / verde / verde |
 
 **Conclusión:** el cableado está verificado; solo resta ejecutar con las credenciales reales.
+
+---
+
+## 9. Hallazgo y corrección: granularidad de tokens R2 (13-dic-2026)
+
+**Hallazgo.** El diseño original (DD-MEDIA-01 §4.3.3 y el preflight) pedía un token S3 de app «sin `ListBucket`», una granularidad que existe en AWS S3 (IAM) pero **no en Cloudflare R2**. R2 solo ofrece cuatro niveles de token S3 (`Admin Read & Write`, `Admin Read only`, `Object Read & Write`, `Object Read only`) y **todos los Object-level ya incluyen `ListObjectsV2`**. Además, los tokens Object **no funcionan contra la API REST de Cloudflare** (`api.cloudflare.com`): para esa API se requiere un **Cloudflare API token** con permiso Admin R2.
+
+**Corrección aplicada.**
+- `scripts/preflight-media.mjs`: `token-scope` pasa de `fail` a **`warn`** cuando `ListObjectsV2` tiene éxito, explicando que el control equivalente es el **alcance del token a un solo bucket**. Un `AccessDenied` sigue reportando `pass`.
+- `.env.example` y esta acta: `R2_API_TOKEN` se documenta como **Cloudflare API token (Account → R2 → Read/Edit)**; el token S3 como **Object Read & Write scoped a un bucket**.
+- Test actualizado en `tests/unit/preflight-media.test.ts`.
+
+**Control compensatorio.** Crear el token S3 con **«Apply to specific buckets only»** y seleccionar únicamente `adriana-media-staging` (nunca «all buckets»). Ese es el blast-radius real en R2.
+
+**Pendiente de credenciales del cliente.**
+- `R2_API_TOKEN` válido (hoy: `Invalid API Token`).
+- Confirmar que el token S3 está scoped a un solo bucket.
+
+**Referencia:** `developers.cloudflare.com/r2/api/tokens` (Permissions) y `developers.cloudflare.com/r2/api/s3/tokens` (nota «Object-level API tokens fail against the REST API»).

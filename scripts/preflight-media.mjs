@@ -122,27 +122,30 @@ export async function runPreflight({
     }
   }
 
-  // 3. The app token must not be able to list objects.
+  // 3. Object-listing exposure of the app token. Cloudflare R2 has no per-action
+  // IAM: its S3 tokens are limited to four levels and every Object-level one
+  // ("Object Read & Write" / "Object Read only") already includes ListObjectsV2
+  // (developers.cloudflare.com/r2/api/tokens). The real blast-radius control on
+  // R2 is scoping the token to a single bucket, so a successful listing is a
+  // documented warning, not a blocking failure. An explicit denial is still a pass.
   if (s3 === null) {
-    add('token-scope', 'App token cannot list objects', 'skip', 'no S3 client available');
+    add('token-scope', 'App token object-listing exposure', 'skip', 'no S3 client available');
   } else {
     try {
       await s3.send(new ListObjectsV2Command({ Bucket: config.bucket, MaxKeys: 1 }));
-      // A successful listing means the app token is over-privileged: the app
-      // never lists, so this is a blocking finding, not a warning.
       add(
         'token-scope',
-        'App token cannot list objects',
-        'fail',
-        'ListObjectsV2 succeeded; the app token has ListBucket and must be scoped down',
+        'App token object-listing exposure',
+        'warn',
+        'ListObjectsV2 succeeded: R2 includes listing in every Object-level token; keep the token scoped to this single bucket',
       );
     } catch (error) {
       if (isAccessDenied(error)) {
-        add('token-scope', 'App token cannot list objects', 'pass', 'ListObjectsV2 denied');
+        add('token-scope', 'App token object-listing exposure', 'pass', 'ListObjectsV2 denied');
       } else {
         add(
           'token-scope',
-          'App token cannot list objects',
+          'App token object-listing exposure',
           'warn',
           `ListObjectsV2 failed with ${safeErrorType(error)}, not an explicit denial`,
         );

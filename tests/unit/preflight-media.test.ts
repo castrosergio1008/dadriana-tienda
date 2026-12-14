@@ -258,7 +258,7 @@ describe('runPreflight (origin mode)', () => {
     expect(output).not.toContain('bucket=bucket\nINJECTED');
   });
 
-  it('fails when the app token can list objects', async () => {
+  it('warns (not fails) when the app token can list objects (R2 Object-level tokens include listing)', async () => {
     const result = await runPreflight({
       env: ORIGIN_ENV,
       s3: fakeS3(),
@@ -267,8 +267,7 @@ describe('runPreflight (origin mode)', () => {
       canaryPng: CANARY,
       logger: logger(),
     });
-    expect(statuses(result)['token-scope']).toBe('fail');
-    expect(result.ok).toBe(false);
+    expect(statuses(result)['token-scope']).toBe('warn');
   });
 
   it('fails the critical checks when the operational token is missing', async () => {
