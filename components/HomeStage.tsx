@@ -112,8 +112,8 @@ export function HomeStage({ chrome, heroCopy, slides, children }: HomeStageProps
           onFocus={pauseOnFocus}
           onBlur={resumeOnBlur}
         >
-          {/* Full-width hero frame: aspect ratio matches the 3000x1100 source
-              bitmaps so the image fills the slider without gaps or letterboxing. */}
+          {/* Full-width hero frame: a reserved aspect-ratio band. Images use
+              object-contain so the whole photo is visible and never cropped. */}
           <div className="hero__media relative">
             <div className="hero__frame">
               {slides.map((slide, index) => {
