@@ -147,7 +147,7 @@ for (const width of [375, 768, 1440]) {
     const region = highlightsRegion(page);
     const nav = region.getByRole('navigation', { name: NAV_NAME });
     const list = region.locator('ul[tabindex="0"]');
-    await expect(nav.getByRole('link')).toHaveCount(8);
+    await expect(nav.getByRole('link')).toHaveCount(2);
     expect(
       await list.evaluate((element) => element.scrollWidth - element.clientWidth),
     ).toBeGreaterThan(0);
@@ -178,12 +178,10 @@ for (const width of [375, 768, 1440]) {
     await expect.poll(() => rowScrollLeft(list), { timeout: 5_000 }).toBeLessThanOrEqual(8);
     expect(scrollAtLast).toBeGreaterThan(8);
 
-    const thirdAnchor = nav.getByRole('link', {
-      name: `Ir al producto 3 de 6: ${HIGHLIGHTS[2].name}`,
-    });
-    await thirdAnchor.focus();
-    await page.keyboard.press('Enter');
-    await expect(item(3)).toBeFocused();
+    await item(3).evaluate((element) =>
+      element.scrollIntoView({ block: 'nearest', inline: 'center' }),
+    );
+    await item(3).focus();
 
     const geometry = await page.evaluate(() => {
       const target = document.querySelector('li#destacado-3');

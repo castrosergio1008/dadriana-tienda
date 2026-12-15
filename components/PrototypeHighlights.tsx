@@ -51,52 +51,37 @@ export function PrototypeHighlights({ items = LOCAL_HIGHLIGHTS }: PrototypeHighl
     <section
       role="region"
       aria-labelledby="destacados-title"
-      className="bg-surface py-16 md:py-20"
+      className="bg-surface py-10 md:py-14"
     >
       <div className="mx-auto w-full max-w-[var(--content-max)] px-5 md:px-6 lg:px-8">
-        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-primary">
-          Selección
-        </p>
-        <h2 id="destacados-title" className="mt-3 text-3xl text-ink md:text-4xl">
-          Los preferidos de nuestras clientas
-        </h2>
-        <div aria-hidden="true" className="mt-4 h-px w-14 bg-accent" />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h2 id="destacados-title" className="text-3xl text-ink md:text-4xl">
+            Los preferidos de nuestras clientas
+          </h2>
 
-        <nav
-          aria-label="Navegación de productos destacados"
-          className="mt-8 flex flex-wrap items-center gap-2"
-        >
-          <a
-            href="#destacado-1"
-            aria-label={`Ir al primer producto destacado: ${firstHighlight.name}`}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-surface-alt bg-white text-ink shadow-soft transition-colors duration-200 hover:border-primary hover:text-primary"
-          >
-            <Chevron direction="left" />
-          </a>
-
-          {highlights.map((highlight, index) => (
+          <nav aria-label="Navegación de productos destacados" className="flex items-center gap-2">
             <a
-              key={highlight.slug}
-              href={`#destacado-${index + 1}`}
-              aria-label={`Ir al producto ${index + 1} de ${highlights.length}: ${highlight.name}`}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-surface-alt bg-white text-sm font-semibold text-ink transition-colors duration-200 hover:border-primary hover:text-primary"
+              href="#destacado-1"
+              aria-label={`Ir al primer producto destacado: ${firstHighlight.name}`}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-surface-alt bg-white text-ink shadow-soft transition-colors duration-200 hover:border-primary hover:text-primary"
             >
-              {index + 1}
+              <Chevron direction="left" />
             </a>
-          ))}
+            <a
+              href={`#destacado-${highlights.length}`}
+              aria-label={`Ir al último producto destacado: ${lastHighlight.name}`}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-surface-alt bg-white text-ink shadow-soft transition-colors duration-200 hover:border-primary hover:text-primary"
+            >
+              <Chevron direction="right" />
+            </a>
+          </nav>
+        </div>
 
-          <a
-            href={`#destacado-${highlights.length}`}
-            aria-label={`Ir al último producto destacado: ${lastHighlight.name}`}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-surface-alt bg-white text-ink shadow-soft transition-colors duration-200 hover:border-primary hover:text-primary"
-          >
-            <Chevron direction="right" />
-          </a>
-        </nav>
+        <div aria-hidden="true" className="mt-4 h-px w-14 bg-accent" />
 
         <ul
           tabIndex={0}
-          className="mt-10 flex snap-x snap-mandatory gap-5 overflow-x-auto px-1 pb-4"
+          className="mt-8 flex snap-x snap-mandatory gap-5 overflow-x-auto px-1 pb-4"
         >
           {highlights.map((highlight, index) => (
             <li
