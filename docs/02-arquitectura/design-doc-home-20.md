@@ -71,7 +71,7 @@ The client wants product imagery visible on the Home **today**, but the curated 
 - F-1: One always-visible `section role="region"` named by an H2, with 6 product cards in a fixed order.
 - F-2: Each card shows **only** brand, name, factual photo, and one link to `/productos/<prototype-id>`.
 - F-3: The row keeps native horizontal scrolling with `snap-x snap-mandatory`; the `<ul>` stays `tabIndex={0}` so arrow keys scroll it (HOME-E2E-06 pattern).
-- F-4: Visible arrow-like anchors plus numbered anchors jump to specific cards; labels state the exact destination.
+- F-4: Visible arrow-like anchors jump to the first/last card; labels state the exact destination. (Amended by DD-HOME-20.12: the numbered anchors were removed by client request.)
 - F-5: Works with an empty DB and with populated `app_config`; no visual or DOM difference in this section.
 
 ### 3.2 Non-functional
@@ -157,7 +157,6 @@ DD-HOME-12 §7 requires arrows as anchors, not state handlers. A literal "prev/n
 | Control | `href` | Accessible name (`aria-label`) | Visible glyph |
 |---|---|---|---|
 | Left arrow | `#destacado-1` | `Ir al primer producto destacado: Shampoo Purificante Anticaspa` | inline SVG chevron, `aria-hidden="true"` |
-| Numbered anchors 1…6 | `#destacado-i` | `Ir al producto i de 6: <name>` | `1` … `6` |
 | Right arrow | `#destacado-6` | `Ir al último producto destacado: Crema Hidratante Piel Sensible` | inline SVG chevron, `aria-hidden="true"` |
 
 Implementation contract (interface, not implementation):
@@ -266,7 +265,7 @@ export type ProductCardDisplay = Pick<ProductCardData, 'slug' | 'name'> &
 | ID | New test |
 |---|---|
 | HOME-E2E-20 | Always visible with empty `app_config`; region `Los preferidos de nuestras clientas` has exactly 6 `h3` names in the §4.3 order; 6 links to the exact `/productos/<slug>` paths; 0 price strings, 0 `%`, 0 `Agotado`, 0 rating/badge text; DOM order `new region < EditorialBanner < Más vendidos`. |
-| HOME-E2E-21 | At 375/768/1440: left/number/right anchors move focus to `li#destacado-i` and change the row's `scrollLeft` as expected; target is inside the visible row area; document has no horizontal overflow; focused `li` has 2 px ink outline with 2 px offset. |
+| HOME-E2E-21 | At 375/768/1440: left/right anchors move focus to `li#destacado-1`/`li#destacado-6` and change the row's `scrollLeft` as expected; target is inside the visible row area; document has no horizontal overflow; focused `li` has 2 px ink outline with 2 px offset. (Amended by DD-HOME-20.12: the numbered anchor was removed.) |
 | HOME-E2E-22 | `<ul tabIndex=0>` focusable; repeated `ArrowRight` scrolls it without scripted `scrollLeft`; no autoplay/`aria-roledescription="carousel"`/interval; no new client-side state marker. |
 | HOME-E2E-23 | `reducedMotion: 'reduce'`: `scroll-behavior: auto`, `transitionDuration: 0s`, `animationName: none` on nav controls and cards; anchor jump remains instant and functional. |
 | HOME-E2E-24 | axe 2.2 AA at 375/768/1440 with the new row visible: 0 critical/serious; one H1; H2→H3 order unbroken; unique nav names; each `img` alt equals its product name. |
@@ -336,6 +335,7 @@ CI: `typecheck`, `lint`, `test`, `test:e2e`, `test:e2e:dynamic`, `check:bundle`.
 | DD-HOME-20.9 | Commander-authorized amendment (26-nov-2026): tag HOME-E2E-20/-25 as `@smoke` and -24 as `@a11y`; tighten the first-card return assertion against the measured last position | PR smoke/a11y gates must exercise the new row; QA finding, no UI change | §7.2 |
 | DD-HOME-20.10 | Commander-authorized amendment (14-dic-2026): move the row to just below the Hero (first block of `<main>`) and retitle it `Los preferidos de nuestras clientas` | Client request; supersedes DD-HOME-20.1 placement and the `Productos destacados` title | §4.1, §4.3 |
 | DD-HOME-20.11 | Commander-authorized amendment (14-dic-2026): place the editorial banner (`EditorialBanner`) immediately below the highlights row, before `CategoryCards` | Client request | §4.1 |
+| DD-HOME-20.12 | Commander-authorized amendment (14-dic-2026): remove the numbered anchors (keep first/last arrows) and the «Selección» eyebrow; move the row up (`py-10 md:py-14`) | Client request; supersedes DD-HOME-20.4 | §4.4, §7.2 |
 
 ## 11. Preguntas abiertas
 
