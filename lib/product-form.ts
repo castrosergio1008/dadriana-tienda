@@ -1,0 +1,163 @@
+// DD-CAT-01 section 4.6: pure form state for the product admin screens.
+//
+// The client components own inputs and network calls; this module owns the
+// mapping, validation and gallery ordering rules so they can be unit-tested
+// without React. It stays client-safe: no `server-only` import and no Node API.
+
+import type { GalleryItemDto, MediaItem, ProductDto } from './admin-api';
+
+export type ProductFormState = {
+  name: string;
+  brand: string;
+  slug: string;
+  shortDescription: string;
+  description: string;
+  howToUse: string;
+  ingredients: string;
+  priceLabel: string;
+  available: boolean;
+  published: boolean;
+  seoTitle: string;
+  seoDescription: string;
+};
+
+/** PATCH body: `null` means "clear the field", matching the API contract. */
+export type ProductPatchBody = {
+  name: string;
+  brand: string;
+  slug?: string;
+  shortDescription: string | null;
+  description: string | null;
+  howToUse: string | null;
+  ingredients: string | null;
+  priceLabel: string | null;
+  available: boolean;
+  published: boolean;
+  seoTitle: string | null;
+  seoDescription: string | null;
+};
+
+export type GalleryPayload = {
+  items: Array<{ mediaId: string; alt: string | null }>;
+};
+
+/** Maps the wire DTO to the editable form state (null text becomes empty). */
+export function productFormStateFromDto(product: ProductDto): ProductFormState {
+  return {
+    name: product.name,
+    brand: product.brand,
+    slug: product.slug,
+    shortDescription: product.shortDescription ?? '',
+    description: product.description ?? '',
+    howToUse: product.howToUse ?? '',
+    ingredients: product.ingredients ?? '',
+    priceLabel: product.priceLabel ?? '',
+    available: product.available,
+    published: product.published,
+    seoTitle: product.seoTitle ?? '',
+    seoDescription: product.seoDescription ?? '',
+  };
+}
+
+function toNull(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/**
+ * Builds the PATCH body. The slug is only included when the caller knows the
+ * product is a draft: a published product cannot change it (`SLUG_IMMUTABLE`).
+ */
+export function buildProductPatchBody(
+  state: ProductFormState,
+  options: { includeSlug: boolean },
+): ProductPatchBody {
+  const body: ProductPatchBody = {
+    name: state.name.trim(),
+    brand: state.brand.trim(),
+    shortDescription: toNull(state.shortDescription),
+    description: toNull(state.description),
+    howToUse: toNull(state.howToUse),
+    ingredients: toNull(state.ingredients),
+    priceLabel: toNull(state.priceLabel),
+    available: state.available,
+    published: state.published,
+    seoTitle: toNull(state.seoTitle),
+    seoDescription: toNull(state.seoDescription),
+  };
+  if (options.includeSlug) body.slug = state.slug.trim();
+  return body;
+}
+
+/** Client-side guard mirrored by `parseProductPayload`; returns Spanish copy. */
+export function validateProductForm(state: ProductFormState): string | null {
+  if (state.name.trim().length === 0) return 'El nombre es obligatorio.';
+  if (state.brand.trim().length === 0) return 'La marca es obligatoria.';
+  if (state.slug.trim().length === 0) return 'El slug es obligatorio.';
+  return null;
+}
+
+export function galleryMediaIdSet(items: readonly GalleryItemDto[]): Set<string> {
+  return new Set(items.map((item) => item.mediaId));
+}
+
+/** Appends a library medium, refusing duplicates; position follows the order. */
+export function addGalleryItem(
+  items: readonly GalleryItemDto[],
+  media: MediaItem,
+): GalleryItemDto[] {
+  if (galleryMediaIdSet(items).has(media.id)) return [...items];
+  const entry: GalleryItemDto = {
+    mediaId: media.id,
+    url: media.url,
+    position: items.length + 1,
+    alt: null,
+    mimeType: media.mimeType,
+    width: media.width,
+    height: media.height,
+    bytes: media.bytes,
+  };
+  return [...items, entry];
+}
+
+/** Removes one item and renumbers positions 1..N. */
+export function removeGalleryItem(
+  items: readonly GalleryItemDto[],
+  mediaId: string,
+): GalleryItemDto[] {
+  return items
+    .filter((item) => item.mediaId !== mediaId)
+    .map((item, index) => ({ ...item, position: index + 1 }));
+}
+
+/** Moves an item by `delta` positions, clamping at the edges and renumbering. */
+export function moveGalleryItem(
+  items: readonly GalleryItemDto[],
+  index: number,
+  delta: number,
+): GalleryItemDto[] {
+  const target = index + delta;
+  if (index < 0 || index >= items.length || target < 0 || target >= items.length) {
+    return [...items];
+  }
+  const next = [...items];
+  const [moved] = next.splice(index, 1);
+  if (moved === undefined) return [...items];
+  next.splice(target, 0, moved);
+  return next.map((item, position) => ({ ...item, position: position + 1 }));
+}
+
+export function updateGalleryAlt(
+  items: readonly GalleryItemDto[],
+  mediaId: string,
+  alt: string,
+): GalleryItemDto[] {
+  return items.map((item) => (item.mediaId === mediaId ? { ...item, alt } : item));
+}
+
+/** Builds the atomic gallery replacement body sent to `PUT .../gallery`. */
+export function buildGalleryPayload(items: readonly GalleryItemDto[]): GalleryPayload {
+  return {
+    items: items.map((item) => ({ mediaId: item.mediaId, alt: toNull(item.alt ?? '') })),
+  };
+}

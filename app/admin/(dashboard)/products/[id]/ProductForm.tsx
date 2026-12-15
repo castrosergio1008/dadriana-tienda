@@ -1,0 +1,484 @@
+'use client';
+
+import Image from 'next/image';
+import { useEffect, useState, type FormEvent } from 'react';
+
+import {
+  apiErrorMessage,
+  formatBytes,
+  jsonAdminRequest,
+  mediaLabel,
+  parseApiResponse,
+  type GalleryItemDto,
+  type MediaItem,
+  type MediaListResponse,
+  type ProductDto,
+  type ProductGalleryResponse,
+} from '@/lib/admin-api';
+import {
+  addGalleryItem,
+  buildGalleryPayload,
+  buildProductPatchBody,
+  galleryMediaIdSet,
+  moveGalleryItem,
+  productFormStateFromDto,
+  removeGalleryItem,
+  updateGalleryAlt,
+  validateProductForm,
+  type ProductFormState,
+} from '@/lib/product-form';
+
+const inputClass = 'rounded-small border border-surface-alt bg-white px-3 py-2 text-ink';
+const labelClass = 'text-sm font-medium text-ink';
+
+export function ProductForm({ id }: { id: string }) {
+  const [form, setForm] = useState<ProductFormState | null>(null);
+  const [gallery, setGallery] = useState<GalleryItemDto[]>([]);
+  const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
+  const [serverPublished, setServerPublished] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [addMediaId, setAddMediaId] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = async () => {
+      setLoading(true);
+      try {
+        const [productResponse, mediaResponse] = await Promise.all([
+          fetch(`/api/v1/products/${id}`, { signal: controller.signal }),
+          fetch('/api/v1/media?limit=100', { signal: controller.signal }),
+        ]);
+        const productPayload = await parseApiResponse<ProductDto>(productResponse);
+        const mediaPayload = await parseApiResponse<MediaListResponse>(mediaResponse);
+        if (!productPayload.ok || !mediaPayload.ok) {
+          setError(
+            apiErrorMessage(
+              !productPayload.ok ? productPayload : mediaPayload,
+              'No se pudo cargar el producto.',
+            ),
+          );
+          return;
+        }
+        setForm(productFormStateFromDto(productPayload.data));
+        setGallery(productPayload.data.gallery);
+        setServerPublished(productPayload.data.published);
+        setMediaItems(mediaPayload.data.items);
+      } catch {
+        if (!controller.signal.aborted) setError('No se pudo cargar el producto.');
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, [id]);
+
+  const updateField = <K extends keyof ProductFormState>(field: K, value: ProductFormState[K]) => {
+    setForm((current) => (current === null ? current : { ...current, [field]: value }));
+  };
+
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (form === null) return;
+    const validationError = validateProductForm(form);
+    if (validationError !== null) {
+      setError(validationError);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setStatusMessage(null);
+    try {
+      // The slug is immutable once published; omit it so a disabled field can
+      // never trigger `SLUG_IMMUTABLE`.
+      const patch = buildProductPatchBody(form, { includeSlug: !serverPublished });
+      const response = await fetch(
+        `/api/v1/products/${id}`,
+        jsonAdminRequest('PATCH', patch),
+      );
+      const payload = await parseApiResponse<ProductDto>(response);
+      if (!payload.ok) {
+        setError(apiErrorMessage(payload, 'No se pudo guardar el producto.'));
+        return;
+      }
+      const galleryResponse = await fetch(
+        `/api/v1/products/${id}/gallery`,
+        jsonAdminRequest('PUT', buildGalleryPayload(gallery)),
+      );
+      const galleryPayload = await parseApiResponse<ProductGalleryResponse>(galleryResponse);
+      if (!galleryPayload.ok) {
+        setError(apiErrorMessage(galleryPayload, 'No se pudo guardar la galería.'));
+        return;
+      }
+      setForm(productFormStateFromDto(payload.data));
+      setGallery(galleryPayload.data.gallery);
+      setServerPublished(payload.data.published);
+      setStatusMessage('Cambios guardados correctamente.');
+    } catch {
+      setError('No se pudo guardar el producto.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return <p className="text-sm text-ink/75">Cargando producto…</p>;
+  }
+
+  if (form === null) {
+    return (
+      <div role="alert" className="rounded-card border border-surface-alt bg-white p-6 shadow-soft">
+        <h1 className="font-[family-name:var(--font-serif)] text-2xl text-ink">
+          Editar producto
+        </h1>
+        <p className="mt-3 text-sm text-ink">{error ?? 'No se pudo cargar el producto.'}</p>
+      </div>
+    );
+  }
+
+  const usedMediaIds = galleryMediaIdSet(gallery);
+  const availableMedia = mediaItems.filter((item) => !usedMediaIds.has(item.id));
+  const selectedMedia = mediaItems.find((item) => item.id === addMediaId) ?? null;
+
+  return (
+    <form
+      aria-labelledby="product-form-title"
+      onSubmit={save}
+      className="grid gap-8"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1
+            id="product-form-title"
+            className="font-[family-name:var(--font-serif)] text-3xl text-ink"
+          >
+            Editar producto
+          </h1>
+          <div aria-hidden="true" className="mt-3 h-px w-14 bg-accent" />
+        </div>
+        <button
+          type="submit"
+          disabled={saving}
+          className="rounded-pill bg-primary px-6 py-3 text-sm font-semibold text-white transition-colors duration-200 hover:bg-primary-hover disabled:opacity-60"
+        >
+          {saving ? 'Guardando…' : 'Guardar cambios'}
+        </button>
+      </div>
+
+      <div aria-live="polite" className="sr-only">
+        {statusMessage ?? ''}
+      </div>
+      {error !== null ? (
+        <p role="alert" className="rounded-small bg-surface-alt px-3 py-2 text-sm text-ink">
+          {error}
+        </p>
+      ) : null}
+
+      <section aria-labelledby="product-texts-title" className="grid gap-4">
+        <h2
+          id="product-texts-title"
+          className="font-[family-name:var(--font-serif)] text-2xl text-ink"
+        >
+          Textos
+        </h2>
+        <div className="grid gap-4 rounded-card border border-surface-alt bg-white p-5 shadow-soft md:grid-cols-2">
+          <div className="grid gap-1.5">
+            <label htmlFor="product-name" className={labelClass}>
+              Nombre
+            </label>
+            <input
+              id="product-name"
+              type="text"
+              required
+              maxLength={200}
+              value={form.name}
+              onChange={(event) => updateField('name', event.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <label htmlFor="product-brand" className={labelClass}>
+              Marca
+            </label>
+            <input
+              id="product-brand"
+              type="text"
+              required
+              maxLength={120}
+              value={form.brand}
+              onChange={(event) => updateField('brand', event.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <label htmlFor="product-slug" className={labelClass}>
+              Slug
+            </label>
+            <input
+              id="product-slug"
+              type="text"
+              maxLength={180}
+              value={form.slug}
+              disabled={serverPublished}
+              onChange={(event) => updateField('slug', event.target.value)}
+              aria-describedby="product-slug-hint"
+              className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-60`}
+            />
+            <p id="product-slug-hint" className="text-xs text-ink/70">
+              {serverPublished
+                ? 'El slug de un producto publicado no puede cambiar.'
+                : 'Solo se puede cambiar mientras el producto esté en borrador.'}
+            </p>
+          </div>
+          <div className="grid gap-1.5">
+            <label htmlFor="product-short-description" className={labelClass}>
+              Descripción corta
+            </label>
+            <input
+              id="product-short-description"
+              type="text"
+              maxLength={400}
+              value={form.shortDescription}
+              onChange={(event) => updateField('shortDescription', event.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <label htmlFor="product-price" className={labelClass}>
+              Precio (texto)
+            </label>
+            <input
+              id="product-price"
+              type="text"
+              maxLength={60}
+              value={form.priceLabel}
+              onChange={(event) => updateField('priceLabel', event.target.value)}
+              placeholder="$ 45.000"
+              className={inputClass}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <label htmlFor="product-seo-title" className={labelClass}>
+              SEO título
+            </label>
+            <input
+              id="product-seo-title"
+              type="text"
+              maxLength={200}
+              value={form.seoTitle}
+              onChange={(event) => updateField('seoTitle', event.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div className="grid gap-1.5 md:col-span-2">
+            <label htmlFor="product-seo-description" className={labelClass}>
+              SEO descripción
+            </label>
+            <textarea
+              id="product-seo-description"
+              maxLength={400}
+              rows={2}
+              value={form.seoDescription}
+              onChange={(event) => updateField('seoDescription', event.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div className="grid gap-1.5 md:col-span-2">
+            <label htmlFor="product-description" className={labelClass}>
+              Descripción
+            </label>
+            <textarea
+              id="product-description"
+              maxLength={20000}
+              rows={4}
+              value={form.description}
+              onChange={(event) => updateField('description', event.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div className="grid gap-1.5 md:col-span-2">
+            <label htmlFor="product-how-to-use" className={labelClass}>
+              Modo de uso
+            </label>
+            <textarea
+              id="product-how-to-use"
+              maxLength={20000}
+              rows={3}
+              value={form.howToUse}
+              onChange={(event) => updateField('howToUse', event.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div className="grid gap-1.5 md:col-span-2">
+            <label htmlFor="product-ingredients" className={labelClass}>
+              Ingredientes
+            </label>
+            <textarea
+              id="product-ingredients"
+              maxLength={20000}
+              rows={3}
+              value={form.ingredients}
+              onChange={(event) => updateField('ingredients', event.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div className="flex flex-wrap gap-6 md:col-span-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-ink">
+              <input
+                id="product-available"
+                type="checkbox"
+                checked={form.available}
+                onChange={(event) => updateField('available', event.target.checked)}
+                className="h-4 w-4 rounded-small border-surface-alt"
+              />
+              Disponible
+            </label>
+            <label className="flex items-center gap-2 text-sm font-medium text-ink">
+              <input
+                id="product-published"
+                type="checkbox"
+                checked={form.published}
+                onChange={(event) => updateField('published', event.target.checked)}
+                className="h-4 w-4 rounded-small border-surface-alt"
+              />
+              Publicado
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="product-gallery-title" className="grid gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2
+            id="product-gallery-title"
+            className="font-[family-name:var(--font-serif)] text-2xl text-ink"
+          >
+            Galería
+          </h2>
+          <p className="text-sm text-ink/75">
+            El orden de las imágenes define la posición (1 en adelante).
+          </p>
+        </div>
+
+        <div className="grid gap-3 rounded-card border border-surface-alt bg-white p-5 shadow-soft sm:grid-cols-[1fr_auto]">
+          <div className="grid gap-1.5">
+            <label htmlFor="gallery-add-media" className={labelClass}>
+              Añadir imagen de la librería
+            </label>
+            <select
+              id="gallery-add-media"
+              value={addMediaId}
+              onChange={(event) => setAddMediaId(event.target.value)}
+              className={inputClass}
+            >
+              <option value="">Selecciona una imagen</option>
+              {availableMedia.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {mediaLabel(item)} · {item.width}×{item.height}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid gap-1.5">
+            <span className="text-sm font-medium text-ink">Acción</span>
+            <button
+              type="button"
+              disabled={selectedMedia === null}
+              onClick={() => {
+                if (selectedMedia === null) return;
+                setGallery((current) => addGalleryItem(current, selectedMedia));
+                setAddMediaId('');
+              }}
+              className="rounded-pill bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-primary-hover disabled:opacity-60"
+            >
+              Añadir imagen
+            </button>
+          </div>
+        </div>
+
+        {gallery.length === 0 ? (
+          <p className="rounded-card border border-surface-alt bg-white p-5 text-sm text-ink/75 shadow-soft">
+            No hay imágenes en la galería. Añade una desde la librería de medios.
+          </p>
+        ) : (
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {gallery.map((item, index) => (
+              <li
+                key={item.mediaId}
+                className="rounded-card border border-surface-alt bg-white p-4 shadow-soft"
+              >
+                <div className="relative aspect-square w-full overflow-hidden rounded-small bg-surface-alt">
+                  <Image
+                    src={item.url}
+                    alt=""
+                    fill
+                    sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                    className="object-cover"
+                  />
+                </div>
+                <p className="mt-3 text-xs text-ink/70">
+                  Posición {index + 1} · {item.width}×{item.height} · {formatBytes(item.bytes)}
+                </p>
+                <div className="mt-3 grid gap-1.5">
+                  <label htmlFor={`gallery-alt-${item.mediaId}`} className={labelClass}>
+                    Alt de la imagen {index + 1}
+                  </label>
+                  <input
+                    id={`gallery-alt-${item.mediaId}`}
+                    type="text"
+                    maxLength={255}
+                    value={item.alt ?? ''}
+                    onChange={(event) =>
+                      setGallery((current) =>
+                        updateGalleryAlt(current, item.mediaId, event.target.value),
+                      )
+                    }
+                    placeholder="Descripción accesible (opcional)"
+                    className={`${inputClass} text-sm`}
+                  />
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    aria-label={`Subir imagen ${index + 1}`}
+                    disabled={index === 0}
+                    onClick={() =>
+                      setGallery((current) => moveGalleryItem(current, index, -1))
+                    }
+                    className="rounded-small border border-surface-alt px-3 py-2 text-sm font-medium text-ink hover:bg-surface-alt disabled:opacity-50"
+                  >
+                    Subir
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Bajar imagen ${index + 1}`}
+                    disabled={index === gallery.length - 1}
+                    onClick={() =>
+                      setGallery((current) => moveGalleryItem(current, index, 1))
+                    }
+                    className="rounded-small border border-surface-alt px-3 py-2 text-sm font-medium text-ink hover:bg-surface-alt disabled:opacity-50"
+                  >
+                    Bajar
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Quitar imagen ${index + 1}`}
+                    onClick={() =>
+                      setGallery((current) => removeGalleryItem(current, item.mediaId))
+                    }
+                    className="rounded-small border border-surface-alt px-3 py-2 text-sm font-medium text-ink hover:bg-surface-alt"
+                  >
+                    Quitar
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </form>
+  );
+}

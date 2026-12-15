@@ -8,9 +8,16 @@ import { jsonAdminRequest } from '@/lib/admin-api';
 
 const NAV_ITEMS = [
   { href: '/admin', label: 'Resumen' },
+  { href: '/admin/products', label: 'Productos' },
   { href: '/admin/media', label: 'Medios' },
   { href: '/admin/home', label: 'Home' },
 ] as const;
+
+/** `/admin` is exact; the rest also match their child routes (e.g. product edit). */
+function isNavItemActive(pathname: string, href: string): boolean {
+  if (href === '/admin') return pathname === '/admin';
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -52,7 +59,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <nav aria-label="Administración" className="ml-auto">
             <ul className="flex flex-wrap items-center gap-1">
               {NAV_ITEMS.map((item) => {
-                const active = pathname === item.href;
+                const active = isNavItemActive(pathname, item.href);
                 return (
                   <li key={item.href}>
                     <Link

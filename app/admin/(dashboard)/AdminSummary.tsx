@@ -8,6 +8,7 @@ import {
   parseApiResponse,
   type HomeAssignmentsResponse,
   type MediaListResponse,
+  type ProductListResponse,
 } from '@/lib/admin-api';
 
 type Summary = {
@@ -23,11 +24,14 @@ type Summary = {
   highlightCount: number;
   activeSlots: string[];
   lastMediaLabel: string | null;
+  publishedProductCount: number;
+  publishedProductCountExact: boolean;
 };
 
 function buildSummary(
   media: MediaListResponse,
   assignments: HomeAssignmentsResponse,
+  products: ProductListResponse,
 ): Summary {
   const assignedIds = new Set(assignments.assignments.map((item) => item.mediaId));
   const slots = new Set(assignments.assignments.map((item) => item.slot));
@@ -40,6 +44,8 @@ function buildSummary(
     activeSlots: [...slots].sort(),
     lastMediaLabel:
       media.items[0]?.alt ?? media.items[0]?.mimeType ?? null,
+    publishedProductCount: products.items.length,
+    publishedProductCountExact: products.nextCursor === null,
   };
 }
 
@@ -53,24 +59,28 @@ export function AdminSummary() {
     const load = async () => {
       setLoading(true);
       try {
-        const [mediaResponse, assignmentsResponse] = await Promise.all([
+        const [mediaResponse, assignmentsResponse, productsResponse] = await Promise.all([
           fetch('/api/v1/media?limit=100', { signal: controller.signal }),
           fetch('/api/v1/home/assignments', { signal: controller.signal }),
+          fetch('/api/v1/products?status=published&limit=100', { signal: controller.signal }),
         ]);
         const mediaPayload = await parseApiResponse<MediaListResponse>(mediaResponse);
         const assignmentsPayload =
           await parseApiResponse<HomeAssignmentsResponse>(assignmentsResponse);
-        if (!mediaPayload.ok || !assignmentsPayload.ok) {
-          setError(
-            apiErrorMessage(
-              !mediaPayload.ok ? mediaPayload : assignmentsPayload,
-              'No se pudo cargar el resumen.',
-            ),
-          );
+        const productsPayload = await parseApiResponse<ProductListResponse>(productsResponse);
+        if (!mediaPayload.ok || !assignmentsPayload.ok || !productsPayload.ok) {
+          const failed = !mediaPayload.ok
+            ? mediaPayload
+            : !assignmentsPayload.ok
+              ? assignmentsPayload
+              : productsPayload;
+          setError(apiErrorMessage(failed, 'No se pudo cargar el resumen.'));
           setLoading(false);
           return;
         }
-        setSummary(buildSummary(mediaPayload.data, assignmentsPayload.data));
+        setSummary(
+          buildSummary(mediaPayload.data, assignmentsPayload.data, productsPayload.data),
+        );
       } catch {
         setError('No se pudo cargar el resumen.');
       }
@@ -109,6 +119,12 @@ export function AdminSummary() {
     { label: 'Medios asignados', value: String(summary.assignedMediaCount) },
     { label: 'Diapositivas (desktop)', value: String(summary.heroCount) },
     { label: 'Destacados asignados', value: String(summary.highlightCount) },
+    {
+      label: 'Productos publicados',
+      value: summary.publishedProductCountExact
+        ? String(summary.publishedProductCount)
+        : `${summary.publishedProductCount}+`,
+    },
   ];
 
   return (
