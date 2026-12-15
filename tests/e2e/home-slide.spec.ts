@@ -14,11 +14,11 @@ const SLIDE_COUNT = homeMediaFixture.slideCount;
 const NEXT_LABEL = homeMediaFixture.nextLabel;
 const PREV_LABEL = homeMediaFixture.prevLabel;
 
-// DD-HOME-27 v0.4 §14.4 / globals.css: the band reserves its own height from
-// the width (`aspect-ratio`), portrait 4/5 below 768px and landscape
-// 3000/1100 from 768px up. It never depends on the viewport height.
+// globals.css: the band reserves its own height from the width (`aspect-ratio`),
+// square 1/1 below 768px and landscape 3000/1100 from 768px up. It never depends
+// on the viewport height.
 function expectedBandHeight(width: number): number {
-  return width < 768 ? (width * 5) / 4 : (width * 1100) / 3000;
+  return width < 768 ? width : (width * 1100) / 3000;
 }
 
 const BAND_CASES = [
@@ -360,9 +360,9 @@ async function assertBandGeometry(
     expect(image.naturalWidth).toBeGreaterThan(0);
     expect(image.sourceWidth).toBeGreaterThan(0);
   }
-  // The frame reserves the breakpoint ratio: portrait 4/5 or landscape
+  // The frame reserves the breakpoint ratio: square 1/1 or landscape
   // 3000/1100. Images use `object-fit: contain` so they are never cropped.
-  const expectedRatio = width < 768 ? 4 / 5 : 3000 / 1100;
+  const expectedRatio = width < 768 ? 1 / 1 : 3000 / 1100;
   expect(Math.abs(band.width / band.height - expectedRatio)).toBeLessThan(0.02);
   expect(Math.abs(band.width - width)).toBeLessThanOrEqual(1);
   expect(Math.abs(band.height - height)).toBeLessThanOrEqual(1);
@@ -1196,7 +1196,7 @@ test('HOME-E2E-54: served bitmap keeps at least 1x density at 1440 and 375 @smok
 test('HOME-E2E-56: slide 04 keeps the frame geometry with contain and a stable frame @smoke', async ({
   page,
 }) => {
-  // globals.css: the frame ratio is 4/5 below 768px and 3000/1100 above it,
+  // globals.css: the frame ratio is 1/1 below 768px and 3000/1100 above it,
   // while the images use `object-contain`: the whole bitmap stays visible
   // (letterboxed only when the asset ratio differs) and the reserved height
   // avoids CLS.
@@ -1212,7 +1212,7 @@ test('HOME-E2E-56: slide 04 keeps the frame geometry with contain and a stable f
   await installPausedClock(page);
 
   for (const { width, height, bandHeight } of [
-    { width: 375, height: 812, bandHeight: 468.75 },
+    { width: 375, height: 812, bandHeight: 375 },
     { width: 768, height: 900, bandHeight: expectedBandHeight(768) },
     { width: 1440, height: 900, bandHeight: 528 },
   ]) {

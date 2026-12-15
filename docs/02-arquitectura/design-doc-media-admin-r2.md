@@ -720,7 +720,7 @@ Sigue siendo `Content-Security-Policy-Report-Only`. `connect-src 'self'` se decl
 | Slot | Presupuesto de origen | Dim. recomendada |
 |---|---|---|
 | `HERO_DESKTOP` | ≤ 2,5 MiB | 1920×1080 (16:9) |
-| `HERO_MOBILE` | ≤ 1,5 MiB | 960×1200 (4:5) |
+| `HERO_MOBILE` | ≤ 1,5 MiB | 767×767 (1:1) — el marco responsivo es cuadrado (15-dic-2026) |
 | `LOGO` | ≤ 250 KiB | 512×512 PNG |
 | `OG_IMAGE` | ≤ 500 KiB | 1200×630 |
 | `EDITORIAL_BANNER` | ≤ 1,5 MiB | 1200×900 (4:3) |
