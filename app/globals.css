@@ -148,3 +148,20 @@ section.hero {
     transform: none !important;
   }
 }
+
+/* Hero first paint: the copy rises into place once. The global
+   prefers-reduced-motion block above disables it for reduced-motion users. */
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero__copy {
+  animation: hero-rise 0.7s ease-out both;
+}
