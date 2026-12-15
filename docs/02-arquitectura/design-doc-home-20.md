@@ -177,10 +177,10 @@ flowchart LR
 
 **Mobile behaviour (375 px, explicitly decided):**
 
-1. The strip is static above the row (not sticky, not overlaid on photos). Arrows are 44×44 px; numbers are 32×32 px; with 4 px gaps the strip is ≈312 px wide and fits the 335 px content area (`px-5`), so the page never scrolls horizontally.
+1. The strip is static above the row (not sticky, not overlaid on photos). Two arrows of 44×44 px with a 4 px gap are ≈96 px wide and fit the 335 px content area (`px-5`), so the page never scrolls horizontally. (Amended by DD-HOME-20.12: the numbered anchors were removed.)
 2. The row remains a native horizontally scrollable `ul`; users can swipe or use keyboard arrows exactly as in `CuratedCarousel`. The strip does not intercept touch gestures.
 3. Activating an anchor scrolls the `ul` so the target `li` lands at its snap-start position and moves focus to the `li` (`tabIndex=-1`); from there Tab reaches that card's product link. A vertical page adjustment is bounded by `scroll-mt-28`.
-4. With reduced motion the jump is instant; nothing fades, slides or auto-advances. On desktop (768/1440) the strip occupies one line above the first visible cards and additional cards remain reachable by swipe/keyboard/number anchors.
+4. With reduced motion the jump is instant; nothing fades, slides or auto-advances. On desktop (768/1440) the strip occupies one line above the first visible cards and additional cards remain reachable by swipe/keyboard.
 5. No hover-only affordance: the controls are visible and operable with touch and keyboard at all widths.
 
 ### 4.5 Component boundary and the existing smoke test (decided)
