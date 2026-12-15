@@ -13,7 +13,7 @@
 /* Approved brand tokens. Components must never use raw color values. */
 @theme {
   --color-primary: #1B5D4A;
-  --promo-bar-h: 56px;
+  --promo-bar-h: 44px;
   --color-primary-hover: #22755C;
   --color-ink: #123F33;
   --color-accent: #C6A050;

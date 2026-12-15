@@ -11,7 +11,7 @@ export function PromoBar() {
     <div
       role="region"
       aria-label="Anuncio"
-      className="fixed inset-x-0 top-0 z-[60] flex min-h-[var(--promo-bar-h)] items-center justify-center bg-primary px-4 py-2 text-center text-[13px] font-medium leading-snug tracking-[0.01em] text-white"
+      className="fixed inset-x-0 top-0 z-[60] flex min-h-[var(--promo-bar-h)] items-center justify-center bg-primary px-4 py-1 text-center text-[13px] font-medium leading-tight tracking-[0.01em] text-white"
     >
       <span data-promo-text>{PROMO_BAR_TEXT}</span>
     </div>
