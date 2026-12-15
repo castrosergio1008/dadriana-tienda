@@ -47,9 +47,9 @@ export default async function HomePage() {
         }
         heroCopy={<HeroCopy hero={content.hero} tone="on-light" />}
       >
+        <PrototypeHighlights items={media.highlights} />
         <CategoryCards navigation={content.navigation} />
         <EditorialBanner banners={media.banners} />
-        <PrototypeHighlights items={media.highlights} />
 
         <SectionFrame visible={content.selections.masVendidos.length > 0}>
           <CuratedCarousel

@@ -58,7 +58,7 @@ export function PrototypeHighlights({ items = LOCAL_HIGHLIGHTS }: PrototypeHighl
           Selección
         </p>
         <h2 id="destacados-title" className="mt-3 text-3xl text-ink md:text-4xl">
-          Productos destacados
+          Los preferidos de nuestras clientas
         </h2>
         <div aria-hidden="true" className="mt-4 h-px w-14 bg-accent" />
 

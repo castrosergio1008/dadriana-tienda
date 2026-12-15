@@ -7,7 +7,7 @@ const axeSource = readFileSync(
   'utf8',
 );
 
-const REGION_NAME = 'Productos destacados';
+const REGION_NAME = 'Los preferidos de nuestras clientas';
 const NAV_NAME = 'Navegación de productos destacados';
 
 // Approved facts from DD-HOME-20 §4.3; the tests assert the browser output,
@@ -105,7 +105,7 @@ test('HOME-E2E-20: six factual cards are always visible in the approved order @s
       ),
       highlights: indexOf((section) =>
         Array.from(section.querySelectorAll('h2')).some(
-          (heading) => heading.textContent === 'Productos destacados',
+          (heading) => heading.textContent === 'Los preferidos de nuestras clientas',
         ),
       ),
       storeCta: indexOf((section) =>
@@ -115,15 +115,15 @@ test('HOME-E2E-20: six factual cards are always visible in the approved order @s
       ),
     };
   });
-  expect(domOrder.editorial).toBeGreaterThanOrEqual(0);
-  expect(domOrder.highlights).toBeGreaterThan(domOrder.editorial);
-  expect(domOrder.storeCta).toBeGreaterThan(domOrder.highlights);
+  expect(domOrder.highlights).toBeGreaterThanOrEqual(0);
+  expect(domOrder.editorial).toBeGreaterThan(domOrder.highlights);
+  expect(domOrder.storeCta).toBeGreaterThan(domOrder.editorial);
 
   // The curated carousels are data-dependent, so verify insertion relative to
   // them from the server source rather than from a DB-free DOM snapshot.
   const pageSource = readFileSync(join(process.cwd(), 'app/page.tsx'), 'utf8');
-  expect(pageSource.indexOf('<EditorialBanner />')).toBeLessThan(
-    pageSource.indexOf('<PrototypeHighlights'),
+  expect(pageSource.indexOf('<PrototypeHighlights')).toBeLessThan(
+    pageSource.indexOf('<EditorialBanner'),
   );
   expect(pageSource.indexOf('<PrototypeHighlights')).toBeLessThan(
     pageSource.indexOf('<SectionFrame'),
