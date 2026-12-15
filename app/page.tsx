@@ -5,6 +5,7 @@ import { CuratedCarousel } from '@/components/CuratedCarousel';
 import { EditorialBanner } from '@/components/EditorialBanner';
 import { HeroCopy } from '@/components/Hero';
 import { HomeStage } from '@/components/HomeStage';
+import { PromoBar } from '@/components/PromoBar';
 import { PrototypeHighlights } from '@/components/PrototypeHighlights';
 import { SectionFrame } from '@/components/SectionFrame';
 import { SiteFooter } from '@/components/SiteFooter';
@@ -34,6 +35,7 @@ export default async function HomePage() {
 
   return (
     <>
+      <PromoBar />
       <HomeStage
         slides={media.heroes}
         chrome={

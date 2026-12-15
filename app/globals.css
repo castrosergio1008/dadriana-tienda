@@ -13,6 +13,7 @@
 /* Approved brand tokens. Components must never use raw color values. */
 @theme {
   --color-primary: #1B5D4A;
+  --promo-bar-h: 56px;
   --color-primary-hover: #22755C;
   --color-ink: #123F33;
   --color-accent: #C6A050;
@@ -36,7 +37,7 @@
   [id='main'],
   [id='contenido'],
   [id='categories-title'] {
-    scroll-margin-top: 5.5rem;
+    scroll-margin-top: calc(5.5rem + var(--promo-bar-h));
   }
 
   body {
@@ -102,7 +103,7 @@
 
 .home-stage__chrome {
   flex: none;
-  min-height: 73px;
+  min-height: calc(73px + var(--promo-bar-h));
   background-color: var(--color-white);
 }
 
