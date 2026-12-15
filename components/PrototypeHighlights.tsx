@@ -51,7 +51,7 @@ export function PrototypeHighlights({ items = LOCAL_HIGHLIGHTS }: PrototypeHighl
     <section
       role="region"
       aria-labelledby="destacados-title"
-      className="bg-surface py-4 md:py-8"
+      className="bg-surface py-1 md:py-3"
     >
       <div className="mx-auto w-full max-w-[var(--content-max)] px-5 md:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">

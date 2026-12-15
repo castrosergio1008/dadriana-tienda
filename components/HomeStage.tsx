@@ -185,7 +185,7 @@ export function HomeStage({ chrome, heroCopy, slides, children }: HomeStageProps
           </div>
 
           <div className="bg-surface">
-            <div className="mx-auto w-full max-w-[var(--content-max)] px-5 py-12 md:px-6 md:py-16 lg:px-8 lg:py-20">
+            <div className="mx-auto w-full max-w-[var(--content-max)] px-5 py-6 md:px-6 md:py-8 lg:px-8">
               <div className="hero__copy">{heroCopy}</div>
             </div>
           </div>
