@@ -114,7 +114,7 @@ section.hero {
   background-color: var(--color-white);
 }
 
-/* Hero frame: portrait on mobile, wide landscape on desktop. */
+/* Hero frame: square on mobile, wide landscape on desktop. */
 .hero__frame {
   position: relative;
   width: 100%;
