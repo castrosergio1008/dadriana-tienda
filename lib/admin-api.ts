@@ -62,6 +62,28 @@ export type GalleryItemDto = {
   bytes: number;
 };
 
+// --- DD-CAT-02 product sheet fields -----------------------------------------
+
+export type SkinTypeValue = 'NORMAL' | 'DRY' | 'OILY' | 'MIXED' | 'SENSITIVE' | 'MATURE';
+export type UsageTypeValue = 'DAILY' | 'NIGHTLY' | 'WEEKLY' | 'AS_NEEDED';
+
+/** Controlled vocabularies shared by the admin form and the server validator. */
+export const SKIN_TYPE_VALUES: readonly SkinTypeValue[] = [
+  'NORMAL',
+  'DRY',
+  'OILY',
+  'MIXED',
+  'SENSITIVE',
+  'MATURE',
+];
+
+export const USAGE_TYPE_VALUES: readonly UsageTypeValue[] = [
+  'DAILY',
+  'NIGHTLY',
+  'WEEKLY',
+  'AS_NEEDED',
+];
+
 export type ProductDto = {
   id: string;
   slug: string;
@@ -69,7 +91,14 @@ export type ProductDto = {
   brand: string;
   shortDescription: string | null;
   description: string | null;
-  howToUse: string | null;
+  /** Replaces `howToUse` (DD-CAT-02 expand/contract). */
+  instructions: string | null;
+  precautions: string | null;
+  /** Ordered benefit bullets, 0..5, each <= 140 characters. */
+  benefits: string[];
+  size: string | null;
+  skinTypes: SkinTypeValue[];
+  usageTypes: UsageTypeValue[];
   ingredients: string | null;
   priceLabel: string | null;
   available: boolean;
@@ -150,6 +179,13 @@ export const ADMIN_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   PRODUCT_NOT_FOUND: 'No se encontró el producto solicitado.',
   PRODUCT_PUBLISHED: 'Solo se puede eliminar un producto en borrador.',
   INVALID_GALLERY: 'La galería no es válida.',
+  INVALID_REVIEW: 'Los datos de la opinión no son válidos.',
+  REVIEW_TOO_LARGE: 'La opinión es demasiado larga.',
+  UNSUPPORTED_MEDIA_TYPE: 'El formato de la solicitud no es válido.',
+  REVIEW_NOT_FOUND: 'No se encontró la opinión solicitada.',
+  INVALID_REVIEW_STATUS: 'El estado de la opinión no es válido.',
+  REVIEWS_DISABLED: 'Las opiniones están desactivadas.',
+  REVIEWS_UNAVAILABLE: 'No se pudo procesar la opinión. Inténtalo de nuevo.',
   INTERNAL: 'Ocurrió un error interno. Inténtalo de nuevo.',
 };
 

@@ -7,6 +7,8 @@ import {
   isMutation,
   isProtectedApiPath,
   isProtectedPath,
+  isPublicApiPath,
+  PUBLIC_API_ROUTES,
 } from '../../lib/admin-guard';
 import type { AdminSessionRecord } from '../../lib/admin-auth';
 
@@ -62,11 +64,68 @@ describe('path classification', () => {
     expect(isProtectedApiPath('/api/v1/products')).toBe(true);
     expect(isProtectedApiPath('/api/v1/products/123')).toBe(true);
     expect(isProtectedApiPath('/api/v1/products/123/gallery')).toBe(true);
+    expect(isProtectedApiPath('/api/v1/reviews')).toBe(true);
+    expect(isProtectedApiPath('/api/v1/reviews/123')).toBe(true);
     expect(isProtectedApiPath('/api/v1/admin/logout')).toBe(true);
     expect(isProtectedApiPath('/api/v1/medias')).toBe(false);
     expect(isProtectedApiPath('/api/v1/productss')).toBe(false);
     expect(isProtectedApiPath('/api/v1/adminx')).toBe(false);
     expect(isProtectedPath('/')).toBe(false);
+  });
+});
+
+describe('public API allowlist (DD-CAT-02)', () => {
+  it('exposes exactly one POST route', () => {
+    expect(PUBLIC_API_ROUTES).toHaveLength(1);
+    expect(PUBLIC_API_ROUTES[0]).toMatchObject({ method: 'POST' });
+  });
+
+  it('allows only POST /api/v1/products/:slug/reviews', () => {
+    expect(isPublicApiPath('/api/v1/products/crema-facial/reviews', 'POST')).toBe(true);
+    expect(isPublicApiPath('/api/v1/products/crema-facial/reviews', 'post')).toBe(true);
+    expect(isPublicApiPath('/api/v1/products/Crema_2/reviews', 'POST')).toBe(true);
+  });
+
+  it('keeps every other route protected', () => {
+    const protectedPaths: Array<[string, string]> = [
+      ['/api/v1/products', 'POST'],
+      ['/api/v1/products/abc', 'GET'],
+      ['/api/v1/products/abc', 'PATCH'],
+      ['/api/v1/products/abc/gallery', 'PUT'],
+      ['/api/v1/products/abc/reviews', 'GET'],
+      ['/api/v1/products/abc/reviews', 'PUT'],
+      ['/api/v1/products/abc/reviews/extra', 'POST'],
+      ['/api/v1/products//reviews', 'POST'],
+      ['/api/v1/reviews', 'GET'],
+      ['/api/v1/reviews/123', 'PATCH'],
+    ];
+    for (const [pathname, method] of protectedPaths) {
+      expect(isPublicApiPath(pathname, method), `${method} ${pathname}`).toBe(false);
+    }
+  });
+
+  it('bypasses the guard only for the exact public pair', () => {
+    expect(
+      evaluateAdminGuard(
+        context({
+          method: 'POST',
+          pathname: '/api/v1/products/crema-facial/reviews',
+          session: null,
+          headers: new Headers(),
+        }),
+      ),
+    ).toEqual({ kind: 'allow' });
+
+    expect(
+      evaluateAdminGuard(
+        context({
+          method: 'GET',
+          pathname: '/api/v1/products/crema-facial/reviews',
+          session: null,
+          headers: new Headers(),
+        }),
+      ),
+    ).toMatchObject({ kind: 'deny', status: 401 });
   });
 });
 

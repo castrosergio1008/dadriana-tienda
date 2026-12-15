@@ -248,6 +248,8 @@ describe('middleware guard', () => {
       '/api/v1/products',
       '/api/v1/products/123e4567-e89b-12d3-a456-426614174000',
       '/api/v1/products/123e4567-e89b-12d3-a456-426614174000/gallery',
+      '/api/v1/reviews',
+      '/api/v1/reviews/123e4567-e89b-12d3-a456-426614174000',
       '/api/v1/admin/logout',
     ]) {
       const response = await middleware(buildRequest(path));

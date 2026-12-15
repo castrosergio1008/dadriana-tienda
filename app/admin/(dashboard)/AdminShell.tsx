@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { jsonAdminRequest } from '@/lib/admin-api';
 
 const NAV_ITEMS = [
   { href: '/admin', label: 'Resumen' },
   { href: '/admin/products', label: 'Productos' },
+  { href: '/admin/reviews', label: 'Opiniones' },
   { href: '/admin/media', label: 'Medios' },
   { href: '/admin/home', label: 'Home' },
 ] as const;
@@ -24,6 +25,25 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [pendingReviews, setPendingReviews] = useState(0);
+
+  // The queue counter mirrors the AdminSummary pattern: one small fetch, and a
+  // `nextCursor` means the real total is larger than the loaded page. A disabled
+  // or unreachable API simply leaves the counter at zero (never a 500).
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/v1/reviews?status=PENDING&limit=50')
+      .then((response) => response.json())
+      .then((payload: { ok?: boolean; data?: { items?: unknown[]; nextCursor?: string | null } }) => {
+        if (cancelled || payload.ok !== true) return;
+        const loaded = payload.data?.items?.length ?? 0;
+        setPendingReviews(payload.data?.nextCursor != null ? loaded + 1 : loaded);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const logout = async () => {
     setLoggingOut(true);
@@ -70,6 +90,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
                       }`}
                     >
                       {item.label}
+                      {item.href === '/admin/reviews' && pendingReviews > 0 ? (
+                        <span className="ml-1 rounded-pill bg-accent px-1.5 text-xs font-semibold text-ink">
+                          {pendingReviews}
+                        </span>
+                      ) : null}
                     </Link>
                   </li>
                 );

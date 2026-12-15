@@ -4,6 +4,8 @@ import Image from 'next/image';
 import { useEffect, useState, type FormEvent } from 'react';
 
 import {
+  SKIN_TYPE_VALUES,
+  USAGE_TYPE_VALUES,
   apiErrorMessage,
   formatBytes,
   jsonAdminRequest,
@@ -27,6 +29,7 @@ import {
   validateProductForm,
   type ProductFormState,
 } from '@/lib/product-form';
+import { SKIN_TYPE_LABELS, USAGE_TYPE_LABELS } from '@/lib/product-labels';
 
 const inputClass = 'rounded-small border border-surface-alt bg-white px-3 py-2 text-ink';
 const labelClass = 'text-sm font-medium text-ink';
@@ -300,18 +303,135 @@ export function ProductForm({ id }: { id: string }) {
             />
           </div>
           <div className="grid gap-1.5 md:col-span-2">
-            <label htmlFor="product-how-to-use" className={labelClass}>
-              Modo de uso
+            <label htmlFor="product-instructions" className={labelClass}>
+              Indicaciones de uso
             </label>
             <textarea
-              id="product-how-to-use"
+              id="product-instructions"
               maxLength={20000}
               rows={3}
-              value={form.howToUse}
-              onChange={(event) => updateField('howToUse', event.target.value)}
+              value={form.instructions}
+              onChange={(event) => updateField('instructions', event.target.value)}
               className={inputClass}
             />
           </div>
+          <div className="grid gap-1.5 md:col-span-2">
+            <label htmlFor="product-precautions" className={labelClass}>
+              Precauciones
+            </label>
+            <textarea
+              id="product-precautions"
+              maxLength={20000}
+              rows={3}
+              value={form.precautions}
+              onChange={(event) => updateField('precautions', event.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <label htmlFor="product-size" className={labelClass}>
+              Presentación
+            </label>
+            <input
+              id="product-size"
+              type="text"
+              maxLength={40}
+              value={form.size}
+              onChange={(event) => updateField('size', event.target.value)}
+              placeholder="400 ml"
+              className={inputClass}
+            />
+          </div>
+          <div className="grid gap-1.5 md:col-span-2">
+            <span className={labelClass}>Beneficios (máximo 5)</span>
+            <div className="grid gap-2">
+              {form.benefits.map((benefit, index) => (
+                <div key={`benefit-${index}`} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={benefit}
+                    aria-label={`Beneficio ${index + 1}`}
+                    onChange={(event) =>
+                      updateField(
+                        'benefits',
+                        form.benefits.map((current, position) =>
+                          position === index ? event.target.value : current,
+                        ),
+                      )
+                    }
+                    className={`${inputClass} flex-1`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateField(
+                        'benefits',
+                        form.benefits.filter((_, position) => position !== index),
+                      )
+                    }
+                    className="rounded-small border border-surface-alt px-3 py-2 text-sm font-medium text-ink hover:bg-surface-alt"
+                  >
+                    Quitar
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                disabled={form.benefits.length >= 5}
+                onClick={() => updateField('benefits', [...form.benefits, ''])}
+                className="justify-self-start rounded-small border border-surface-alt px-3 py-2 text-sm font-medium text-ink hover:bg-surface-alt disabled:opacity-50"
+              >
+                Añadir beneficio
+              </button>
+            </div>
+          </div>
+          <fieldset className="grid gap-2 md:col-span-2">
+            <legend className={labelClass}>Tipo de piel</legend>
+            <div className="flex flex-wrap gap-4">
+              {SKIN_TYPE_VALUES.map((value) => (
+                <label key={value} className="flex items-center gap-2 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={form.skinTypes.includes(value)}
+                    onChange={(event) =>
+                      updateField(
+                        'skinTypes',
+                        event.target.checked
+                          ? [...form.skinTypes, value]
+                          : form.skinTypes.filter((current) => current !== value),
+                      )
+                    }
+                    className="h-4 w-4 rounded-small border-surface-alt"
+                  />
+                  {SKIN_TYPE_LABELS[value]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="grid gap-2 md:col-span-2">
+            <legend className={labelClass}>Uso</legend>
+            <div className="flex flex-wrap gap-4">
+              {USAGE_TYPE_VALUES.map((value) => (
+                <label key={value} className="flex items-center gap-2 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={form.usageTypes.includes(value)}
+                    onChange={(event) =>
+                      updateField(
+                        'usageTypes',
+                        event.target.checked
+                          ? [...form.usageTypes, value]
+                          : form.usageTypes.filter((current) => current !== value),
+                      )
+                    }
+                    className="h-4 w-4 rounded-small border-surface-alt"
+                  />
+                  {USAGE_TYPE_LABELS[value]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="grid gap-1.5 md:col-span-2">
             <label htmlFor="product-ingredients" className={labelClass}>
               Ingredientes

@@ -31,6 +31,8 @@ export type MediaEnv = {
   adminIpHashSalt: string;
   turnstileSecretKey: string | undefined;
   turnstileSiteKey: string | undefined;
+  /** DD-CAT-02: public review submission and moderation (default off). */
+  reviewsEnabled: boolean;
 };
 
 export type MediaRuntime = {
@@ -78,6 +80,7 @@ export function readMediaEnv(env: Record<string, string | undefined> = process.e
     adminIpHashSalt: env.ADMIN_IP_HASH_SALT ?? '',
     turnstileSecretKey: env.TURNSTILE_SECRET_KEY,
     turnstileSiteKey: env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+    reviewsEnabled: readBool(env.REVIEWS_ENABLED),
   };
 }
 

@@ -4,7 +4,13 @@
 // mapping, validation and gallery ordering rules so they can be unit-tested
 // without React. It stays client-safe: no `server-only` import and no Node API.
 
-import type { GalleryItemDto, MediaItem, ProductDto } from './admin-api';
+import type {
+  GalleryItemDto,
+  MediaItem,
+  ProductDto,
+  SkinTypeValue,
+  UsageTypeValue,
+} from './admin-api';
 
 export type ProductFormState = {
   name: string;
@@ -12,7 +18,12 @@ export type ProductFormState = {
   slug: string;
   shortDescription: string;
   description: string;
-  howToUse: string;
+  instructions: string;
+  precautions: string;
+  benefits: string[];
+  size: string;
+  skinTypes: SkinTypeValue[];
+  usageTypes: UsageTypeValue[];
   ingredients: string;
   priceLabel: string;
   available: boolean;
@@ -28,7 +39,12 @@ export type ProductPatchBody = {
   slug?: string;
   shortDescription: string | null;
   description: string | null;
-  howToUse: string | null;
+  instructions: string | null;
+  precautions: string | null;
+  benefits: string[];
+  size: string | null;
+  skinTypes: SkinTypeValue[];
+  usageTypes: UsageTypeValue[];
   ingredients: string | null;
   priceLabel: string | null;
   available: boolean;
@@ -49,7 +65,12 @@ export function productFormStateFromDto(product: ProductDto): ProductFormState {
     slug: product.slug,
     shortDescription: product.shortDescription ?? '',
     description: product.description ?? '',
-    howToUse: product.howToUse ?? '',
+    instructions: product.instructions ?? '',
+    precautions: product.precautions ?? '',
+    benefits: [...product.benefits],
+    size: product.size ?? '',
+    skinTypes: [...product.skinTypes],
+    usageTypes: [...product.usageTypes],
     ingredients: product.ingredients ?? '',
     priceLabel: product.priceLabel ?? '',
     available: product.available,
@@ -77,7 +98,12 @@ export function buildProductPatchBody(
     brand: state.brand.trim(),
     shortDescription: toNull(state.shortDescription),
     description: toNull(state.description),
-    howToUse: toNull(state.howToUse),
+    instructions: toNull(state.instructions),
+    precautions: toNull(state.precautions),
+    benefits: state.benefits.map((benefit) => benefit.trim()).filter((benefit) => benefit.length > 0),
+    size: toNull(state.size),
+    skinTypes: [...state.skinTypes],
+    usageTypes: [...state.usageTypes],
     ingredients: toNull(state.ingredients),
     priceLabel: toNull(state.priceLabel),
     available: state.available,
@@ -94,6 +120,23 @@ export function validateProductForm(state: ProductFormState): string | null {
   if (state.name.trim().length === 0) return 'El nombre es obligatorio.';
   if (state.brand.trim().length === 0) return 'La marca es obligatoria.';
   if (state.slug.trim().length === 0) return 'El slug es obligatorio.';
+  if (state.benefits.length > 5) return 'Puedes añadir como máximo 5 beneficios.';
+  if (state.benefits.some((benefit) => benefit.trim().length > 140)) {
+    return 'Cada beneficio debe tener 140 caracteres o menos.';
+  }
+  const normalized = state.benefits.map((benefit) => benefit.trim().toLowerCase());
+  if (new Set(normalized).size !== normalized.length) {
+    return 'Los beneficios no pueden repetirse.';
+  }
+  if (state.size.trim().length > 40) {
+    return 'La presentación debe tener 40 caracteres o menos.';
+  }
+  if (state.instructions.length > 20000) {
+    return 'Las indicaciones de uso son demasiado largas.';
+  }
+  if (state.precautions.length > 20000) {
+    return 'Las precauciones son demasiado largas.';
+  }
   return null;
 }
 

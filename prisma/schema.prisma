@@ -89,9 +89,39 @@ model MediaAssignment {
   @@map("media_assignments")
 }
 
+/// DD-CAT-02: skin type the product is suitable for (future F3 filter).
+enum SkinType {
+  NORMAL
+  DRY
+  OILY
+  MIXED
+  SENSITIVE
+  MATURE
+}
+
+/// DD-CAT-02: when the product is used (future F3 filter).
+enum UsageType {
+  DAILY
+  NIGHTLY
+  WEEKLY
+  AS_NEEDED
+}
+
+/// DD-CAT-02: moderation state of a customer review.
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 /// DD-CAT-01 section 4.2.1: administrable product catalog. `brand` and
 /// `priceLabel` are text in F1; structured prices, variants and inventory are
 /// explicitly out of scope.
+///
+/// DD-CAT-02 extends the model with the fields the product sheet needs.
+/// `howToUse` is retained until migration B (expand/contract): the domain reads
+/// and writes `instructions` only, and migration B drops the old column 24 h
+/// after the new code is live.
 model Product {
   id               String    @id @default(uuid()) @db.Uuid
   slug             String    @unique @db.VarChar(180)
@@ -99,7 +129,15 @@ model Product {
   brand            String    @db.VarChar(120)
   shortDescription String?   @db.VarChar(400)
   description      String?   @db.Text
+  // DD-CAT-02: kept for the expand/contract window; never read by the domain.
   howToUse         String?   @db.Text
+  instructions     String?   @db.Text
+  precautions      String?   @db.Text
+  // Ordered benefit bullets (0..5, each <= 140 characters).
+  benefits         String[]  @default([])
+  size             String?   @db.VarChar(40)
+  skinTypes        SkinType[]  @default([])
+  usageTypes       UsageType[] @default([])
   ingredients      String?   @db.Text
   priceLabel       String?   @db.VarChar(60)
   available        Boolean   @default(true)
@@ -111,8 +149,39 @@ model Product {
   // Logical delete (DD-CAT-Q6): list/detail filter this column to null.
   deletedAt        DateTime?
 
+  reviews Review[]
+
   @@index([published, available])
+  @@index([skinTypes], type: Gin, map: "products_skinTypes_gin")
+  @@index([usageTypes], type: Gin, map: "products_usageTypes_gin")
   @@map("products")
+}
+
+/// DD-CAT-02 section 4.2.3: customer review. Only `APPROVED` rows are public.
+/// `authorEmail` is never published; it exists only for purchase verification.
+/// There is no `deletedAt`: deletion is physical and recorded in `admin_audit`.
+model Review {
+  id               String       @id @default(uuid()) @db.Uuid
+  productId        String       @db.Uuid
+  rating           Int // 1..5, enforced by a CHECK constraint in migration A
+  title            String       @db.VarChar(120)
+  body             String       @db.VarChar(1000)
+  authorName       String       @db.VarChar(80)
+  authorEmail      String?      @db.VarChar(200)
+  verifiedPurchase Boolean      @default(false)
+  status           ReviewStatus @default(PENDING)
+  consentVersion   String       @db.VarChar(20)
+  consentAt        DateTime
+  moderatedAt      DateTime?
+  moderatedBy      String?      @db.VarChar(120)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, status, createdAt])
+  @@index([status, createdAt])
+  @@map("reviews")
 }
 
 // Note (DD-CAT-01 section 4.2.2): the Home assignment rule "one image per

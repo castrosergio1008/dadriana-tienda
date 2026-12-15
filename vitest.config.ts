@@ -59,6 +59,31 @@ export default defineConfig({
           branches: 85,
           functions: 90,
         },
+        // DD-CAT-02 section 7: the new review and WhatsApp modules keep the
+        // documented >=90% line gate; branches stay at 85 to leave room for
+        // runtime-dependent guards.
+        'lib/reviews.ts': {
+          lines: 90,
+          branches: 85,
+          functions: 90,
+        },
+        'lib/whatsapp-cta.ts': {
+          lines: 90,
+          branches: 85,
+          functions: 90,
+        },
+        'lib/review-contract.ts': {
+          lines: 90,
+          branches: 85,
+          functions: 90,
+        },
+        // DD-CAT-02 section 7: the SEO/JSON-LD module is public-facing and
+        // pure, so it keeps the same >=90% line gate as the other new modules.
+        'lib/product-seo.ts': {
+          lines: 90,
+          branches: 85,
+          functions: 90,
+        },
       },
     },
   },

@@ -45,6 +45,10 @@ export default defineConfig({
       ADMIN_SESSION_SECRET: 'admin-e2e-session-secret-32-bytes-min',
       ADMIN_IP_HASH_SALT: 'admin-e2e-ip-salt-32-bytes-min',
       ADMIN_DEV_BYPASS: 'false',
+      // DD-CAT-02: the admin E2E suite covers the review queue and the public
+      // submission form, so reviews are enabled here (they stay off by
+      // default in every other environment).
+      REVIEWS_ENABLED: 'true',
       NEXT_TELEMETRY_DISABLED: '1',
     },
   },

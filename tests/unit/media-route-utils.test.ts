@@ -58,6 +58,7 @@ function makeRuntime(): MediaRuntime {
       adminIpHashSalt: 'salt',
       turnstileSecretKey: undefined,
       turnstileSiteKey: undefined,
+      reviewsEnabled: false,
     },
   };
 }
@@ -184,6 +185,17 @@ describe('flags and JSON input', () => {
 
     const broken = new Request('https://admin.test/api', { method: 'POST', body: 'not json' });
     await expect(readJsonBody(broken)).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+  });
+
+  it('enforces a byte limit before parsing', async () => {
+    const request = new Request('https://admin.test/api', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ body: 'x'.repeat(9000) }),
+    });
+    await expect(
+      readJsonBody(request, { maxBytes: 8192, tooLargeCode: 'REVIEW_TOO_LARGE' }),
+    ).rejects.toMatchObject({ status: 413, code: 'REVIEW_TOO_LARGE' });
   });
 
   it('validates the Idempotency-Key as a UUID', () => {

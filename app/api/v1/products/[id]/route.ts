@@ -43,7 +43,12 @@ type AuditProduct = Pick<
   | 'brand'
   | 'shortDescription'
   | 'description'
-  | 'howToUse'
+  | 'instructions'
+  | 'precautions'
+  | 'benefits'
+  | 'size'
+  | 'skinTypes'
+  | 'usageTypes'
   | 'ingredients'
   | 'priceLabel'
   | 'available'
@@ -156,7 +161,12 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       updateData.shortDescription = payload.shortDescription;
     }
     if (payload.description !== undefined) updateData.description = payload.description;
-    if (payload.howToUse !== undefined) updateData.howToUse = payload.howToUse;
+    if (payload.instructions !== undefined) updateData.instructions = payload.instructions;
+    if (payload.precautions !== undefined) updateData.precautions = payload.precautions;
+    if (payload.benefits !== undefined) updateData.benefits = payload.benefits;
+    if (payload.size !== undefined) updateData.size = payload.size;
+    if (payload.skinTypes !== undefined) updateData.skinTypes = payload.skinTypes;
+    if (payload.usageTypes !== undefined) updateData.usageTypes = payload.usageTypes;
     if (payload.ingredients !== undefined) updateData.ingredients = payload.ingredients;
     if (payload.priceLabel !== undefined) updateData.priceLabel = payload.priceLabel;
     if (payload.available !== undefined) updateData.available = payload.available;

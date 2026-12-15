@@ -50,8 +50,14 @@ const contentSecurityPolicy = [
   "upgrade-insecure-requests",
 ].join('; ');
 
+// DD-CAT-02 section 4.5.4: the whole site is `noindex` until launch. The
+// single STORE_INDEXABLE switch omits the header when the store is ready, so
+// the PDP and the Home become indexable without a code change. The admin
+// layout keeps its own `robots: { index: false }` either way.
 const securityHeaders = [
-  { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+  ...(process.env.STORE_INDEXABLE === 'true'
+    ? []
+    : [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }]),
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
@@ -111,6 +117,29 @@ const nextConfig: NextConfig = {
     config.resolve.alias = {
       ...config.resolve.alias,
       'next/dist/shared/lib/image-loader': mediaImageLoaderFile,
+    };
+    // DD-CAT-02: `lib/admin-api.ts` is imported by every admin screen and was
+    // being inlined (error dictionary + fetch helpers) into each route chunk,
+    // which pushed the global gzip budget over its 300 KB gate. Force one
+    // shared chunk: the module is client-safe and stateless, so sharing it is
+    // behaviour-neutral and only removes duplication. The budget itself is
+    // unchanged.
+    config.optimization = config.optimization ?? {};
+    const previousSplitChunks = config.optimization.splitChunks;
+    config.optimization.splitChunks = {
+      ...(typeof previousSplitChunks === 'object' ? previousSplitChunks : {}),
+      cacheGroups: {
+        ...(typeof previousSplitChunks === 'object'
+          ? (previousSplitChunks.cacheGroups ?? {})
+          : {}),
+        adminApi: {
+          test: /[\\/]lib[\\/]admin-api\.ts$/,
+          name: 'admin-api-shared',
+          chunks: 'all',
+          enforce: true,
+          priority: 20,
+        },
+      },
     };
     return config;
   },

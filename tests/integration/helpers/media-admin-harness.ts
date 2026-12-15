@@ -30,17 +30,23 @@ function sqlStatements(sql: string): string[] {
 /** Applies the expand-only migrations to an ephemeral database. */
 export async function applyMediaSchema(prisma: PrismaClient): Promise<void> {
   const migrations = [
+    '20261126000000_init_app_config/migration.sql',
     '20261211000000_add_media_admin/migration.sql',
     '20261212000000_add_media_audit_hash_chain/migration.sql',
     '20261215000000_add_product_catalog/migration.sql',
+    '20261216000000_add_product_details_and_reviews/migration.sql',
   ];
   const drop = `
+    DROP TABLE IF EXISTS "reviews" CASCADE;
     DROP TABLE IF EXISTS "products" CASCADE;
     DROP TABLE IF EXISTS "media_assignments" CASCADE;
     DROP TABLE IF EXISTS "media" CASCADE;
     DROP TABLE IF EXISTS "admin_sessions" CASCADE;
     DROP TABLE IF EXISTS "admin_audit" CASCADE;
     DROP TABLE IF EXISTS "rate_limit_events" CASCADE;
+    DROP TYPE IF EXISTS "ReviewStatus" CASCADE;
+    DROP TYPE IF EXISTS "UsageType" CASCADE;
+    DROP TYPE IF EXISTS "SkinType" CASCADE;
     DROP TYPE IF EXISTS "MediaSlot" CASCADE;
     DROP TYPE IF EXISTS "MediaScope" CASCADE;
   `;
@@ -60,6 +66,7 @@ export async function applyMediaSchema(prisma: PrismaClient): Promise<void> {
 
 /** Removes every row of the new tables (app_config is never touched). */
 export async function resetMediaData(prisma: PrismaClient): Promise<void> {
+  await prisma.review.deleteMany({});
   await prisma.mediaAssignment.deleteMany({});
   await prisma.media.deleteMany({});
   await prisma.adminAudit.deleteMany({});

@@ -8,6 +8,8 @@ export const RATE_LIMITS = {
   login: { limit: 5, windowSeconds: 15 * 60 },
   uploadPerSessionPerHour: { limit: 20, windowSeconds: 60 * 60 },
   apiPerTokenPerMinute: { limit: 120, windowSeconds: 60 },
+  // DD-CAT-02: three public reviews per hour per ipHash.
+  review: { limit: 3, windowSeconds: 60 * 60 },
 } as const;
 
 export type RateLimitOutcome = {

@@ -22,7 +22,12 @@ function product(overrides: Partial<ProductDto> = {}): ProductDto {
     brand: "D'Adriana",
     shortDescription: null,
     description: 'Descripción',
-    howToUse: null,
+    instructions: null,
+    precautions: null,
+    benefits: [],
+    size: null,
+    skinTypes: [],
+    usageTypes: [],
     ingredients: null,
     priceLabel: '$ 45.000',
     available: true,
@@ -73,7 +78,12 @@ function form(overrides: Partial<ProductFormState> = {}): ProductFormState {
     slug: 'crema-facial',
     shortDescription: '',
     description: 'Descripción',
-    howToUse: '',
+    instructions: '',
+    precautions: '',
+    benefits: [],
+    size: '',
+    skinTypes: [],
+    usageTypes: [],
     ingredients: '',
     priceLabel: '$ 45.000',
     available: true,
@@ -93,7 +103,12 @@ describe('productFormStateFromDto', () => {
       slug: 'crema-facial',
       shortDescription: '',
       description: 'Descripción',
-      howToUse: '',
+      instructions: '',
+      precautions: '',
+      benefits: [],
+      size: '',
+      skinTypes: [],
+      usageTypes: [],
       ingredients: '',
       priceLabel: '$ 45.000',
       available: true,
@@ -124,6 +139,62 @@ describe('buildProductPatchBody', () => {
     expect(body.priceLabel).toBeNull();
     expect(body.description).toBe('Texto');
     expect(body.shortDescription).toBeNull();
+  });
+});
+
+describe('product sheet fields (DD-CAT-02)', () => {
+  it('maps and sends the new fields', () => {
+    const dto = product({
+      instructions: 'Aplicar de noche',
+      precautions: 'Evitar ojos',
+      benefits: ['Hidrata', 'Nutre'],
+      size: '400 ml',
+      skinTypes: ['DRY'],
+      usageTypes: ['NIGHTLY'],
+    });
+    const state = productFormStateFromDto(dto);
+    expect(state.instructions).toBe('Aplicar de noche');
+    expect(state.precautions).toBe('Evitar ojos');
+    expect(state.benefits).toEqual(['Hidrata', 'Nutre']);
+    expect(state.size).toBe('400 ml');
+    expect(state.skinTypes).toEqual(['DRY']);
+    expect(state.usageTypes).toEqual(['NIGHTLY']);
+
+    const body = buildProductPatchBody(
+      {
+        ...state,
+        benefits: [' Hidrata ', '', 'Nutre'],
+        size: ' 400 ml ',
+      },
+      { includeSlug: false },
+    );
+    expect(body.instructions).toBe('Aplicar de noche');
+    expect(body.precautions).toBe('Evitar ojos');
+    expect(body.benefits).toEqual(['Hidrata', 'Nutre']);
+    expect(body.size).toBe('400 ml');
+    expect(body.skinTypes).toEqual(['DRY']);
+    expect(body.usageTypes).toEqual(['NIGHTLY']);
+  });
+
+  it('validates benefits, presentation and long text with Spanish copy', () => {
+    expect(
+      validateProductForm(form({ benefits: ['a', 'b', 'c', 'd', 'e', 'f'] })),
+    ).toBe('Puedes añadir como máximo 5 beneficios.');
+    expect(
+      validateProductForm(form({ benefits: ['x'.repeat(141)] })),
+    ).toBe('Cada beneficio debe tener 140 caracteres o menos.');
+    expect(
+      validateProductForm(form({ benefits: ['Hidrata', 'hidrata'] })),
+    ).toBe('Los beneficios no pueden repetirse.');
+    expect(validateProductForm(form({ size: 'x'.repeat(41) }))).toBe(
+      'La presentación debe tener 40 caracteres o menos.',
+    );
+    expect(
+      validateProductForm(form({ instructions: 'x'.repeat(20001) })),
+    ).toBe('Las indicaciones de uso son demasiado largas.');
+    expect(
+      validateProductForm(form({ precautions: 'x'.repeat(20001) })),
+    ).toBe('Las precauciones son demasiado largas.');
   });
 });
 

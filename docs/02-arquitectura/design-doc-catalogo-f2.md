@@ -1226,15 +1226,17 @@ GA4 no exista.
 
 | ID | Pregunta | Bloquea |
 |---|---|---|
-| Q-P1 | ¿Dónde vive la política de privacidad y quién la aprueba? | Activar `REVIEWS_ENABLED` en producción |
-| Q-P2 | ¿Copy exacto del consentimiento («Acepto que mi opinión se publique y el tratamiento de mis datos…»)? | Activar reseñas |
-| Q-P3 | ¿Copy del mensaje de WhatsApp aprobado por producto o genérico? | Publicar la PDP |
-| Q-P4 | ¿Fecha de lanzamiento y activación de `STORE_INDEXABLE`? | SEO |
-| Q-P5 | ¿Turnstile activo para reseñas desde el primer día? | Anti-spam |
-| Q-P6 | ¿Orden de las reseñas: más recientes (MVP) o más útiles (F3)? | UX |
-| Q-P7 | ¿Quién modera: la administradora o también las asesoras? (hoy un solo rol) | Permisos |
-| Q-P8 | ¿Se muestra el conteo de estrellas en las tarjetas de la Home? | F3 |
-| Q-P9 | ¿Hay reseñas externas (PDF/WhatsApp) que importar? | Backfill |
+| ID | Decisión (16-dic-2026) |
+|---|---|
+| Q-P1 | **Política de privacidad**: se redacta un borrador y se publica en `/privacidad`; sin ella no se activan reseñas. |
+| Q-P2 | **Consentimiento**: «Acepto que mi opinión se publique y el tratamiento de mis datos conforme a la política de privacidad.» |
+| Q-P3 | **WhatsApp**: mensaje genérico del DD con el nombre del producto y el precio de referencia. |
+| Q-P4 | **`STORE_INDEXABLE`**: se activa cuando la PDP esté lista (F2), no antes. |
+| Q-P5 | **Turnstile**: **no** el primer día (moderación + rate limit bastan). |
+| Q-P6 | **Orden de reseñas**: más recientes primero (MVP). |
+| Q-P7 | **Moderación**: la administradora (un solo rol hoy). |
+| Q-P8 | **Estrellas en tarjetas de Home**: no (F3). |
+| Q-P9 | **Reseñas externas**: no en F2 (backfill opcional). |
 
 ---
 

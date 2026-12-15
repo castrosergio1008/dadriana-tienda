@@ -24,8 +24,26 @@ export const PROTECTED_API_PREFIXES = [
   '/api/v1/media',
   '/api/v1/home',
   '/api/v1/products',
+  '/api/v1/reviews',
   '/api/v1/admin',
 ] as const;
+
+/**
+ * DD-CAT-02 section 4.4.3: the only (method, path) pairs that bypass the admin
+ * guard. The pattern is anchored, has no wildcards and only allows POST, so
+ * `GET /api/v1/products/:id` and every admin route stay protected.
+ */
+export const PUBLIC_API_ROUTES: ReadonlyArray<{ method: 'POST'; pattern: RegExp }> = [
+  { method: 'POST', pattern: /^\/api\/v1\/products\/[A-Za-z0-9_-]{1,180}\/reviews$/ },
+];
+
+/** True only for an exact public route pair (method + anchored path). */
+export function isPublicApiPath(pathname: string, method: string): boolean {
+  const normalized = method.toUpperCase();
+  return PUBLIC_API_ROUTES.some(
+    (route) => route.method === normalized && route.pattern.test(pathname),
+  );
+}
 
 export type GuardDenyCode = 'UNAUTHORIZED' | 'FORBIDDEN' | 'ADMIN_DISABLED';
 
@@ -102,6 +120,13 @@ function csrfForbidden(): GuardDecision {
 
 export function evaluateAdminGuard(context: GuardContext): GuardDecision {
   const { method, pathname, session } = context;
+
+  // Exact public allowlist (DD-CAT-02): only POST review submission. It is
+  // checked before the protected-prefix test so the route can live under
+  // `/api/v1/products/*` without exposing the admin surface.
+  if (isPublicApiPath(pathname, method)) {
+    return { kind: 'allow' };
+  }
 
   if (!isProtectedPath(pathname) || isLoginExemptPath(pathname)) {
     return { kind: 'allow' };

@@ -8,9 +8,20 @@ import 'server-only';
 
 import type { PrismaClient } from '@prisma/client';
 
-import type { GalleryItemDto, ProductDto } from './admin-api';
-import { ApiError } from './admin-errors';
+import type {
+  GalleryItemDto,
+  ProductDto,
+  SkinTypeValue,
+  UsageTypeValue,
+} from './admin-api';
+import { SKIN_TYPE_VALUES, USAGE_TYPE_VALUES } from './admin-api';
+import { ApiError, safeErrorType } from './admin-errors';
 import { isMediaUuid } from './media-content';
+import {
+  buildReviewSummaryFromCounts,
+  toPublicReviewDto,
+} from './reviews';
+import type { PublicReviewDto, ReviewSummary } from './review-contract';
 
 export const PRODUCT_RULES = {
   slugPattern: /^[A-Za-z0-9_-]{1,180}$/,
@@ -26,6 +37,14 @@ export const PRODUCT_RULES = {
   maxLongTextLength: 20000,
   maxGalleryItems: 64,
   maxAltLength: 255,
+  // DD-CAT-02 product sheet fields.
+  maxBenefits: 5,
+  maxBenefitLength: 140,
+  maxSizeLength: 40,
+  maxInstructionsLength: 20000,
+  maxPrecautionsLength: 20000,
+  maxSkinTypes: 6,
+  maxUsageTypes: 4,
 } as const;
 
 export type ProductContentErrorCode =
@@ -61,7 +80,12 @@ export type ProductPayload = {
   brand: string;
   shortDescription: string | null;
   description: string | null;
-  howToUse: string | null;
+  instructions: string | null;
+  precautions: string | null;
+  benefits: string[];
+  size: string | null;
+  skinTypes: SkinTypeValue[];
+  usageTypes: UsageTypeValue[];
   ingredients: string | null;
   priceLabel: string | null;
   available: boolean;
@@ -118,7 +142,12 @@ export type ProductRow = {
   brand: string;
   shortDescription: string | null;
   description: string | null;
-  howToUse: string | null;
+  instructions: string | null;
+  precautions: string | null;
+  benefits: string[];
+  size: string | null;
+  skinTypes: SkinTypeValue[];
+  usageTypes: UsageTypeValue[];
   ingredients: string | null;
   priceLabel: string | null;
   available: boolean;
@@ -237,6 +266,81 @@ function readBoolean(
   return value;
 }
 
+/**
+ * Validates the ordered benefit bullets: 0..5 strings, each 1..140 characters,
+ * trimmed and unique case-insensitively. `null`/absent means "no benefits".
+ */
+function readBenefits(record: UnknownRecord): string[] | ProductContentError {
+  const value = record.benefits;
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    return invalidProduct('The benefits field must be an array.', { field: 'benefits' });
+  }
+  if (value.length > PRODUCT_RULES.maxBenefits) {
+    return invalidProduct('The product has too many benefits.', {
+      field: 'benefits',
+      maxItems: PRODUCT_RULES.maxBenefits,
+    });
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') {
+      return invalidProduct('Each benefit must be a string.', { field: 'benefits' });
+    }
+    const trimmed = item.trim();
+    if (trimmed.length === 0) {
+      return invalidProduct('Each benefit must not be empty.', { field: 'benefits' });
+    }
+    if (trimmed.length > PRODUCT_RULES.maxBenefitLength) {
+      return invalidProduct('A benefit is too long.', {
+        field: 'benefits',
+        maxLength: PRODUCT_RULES.maxBenefitLength,
+      });
+    }
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) {
+      return invalidProduct('The benefits cannot contain duplicates.', { field: 'benefits' });
+    }
+    seen.add(key);
+    result.push(trimmed);
+  }
+  return result;
+}
+
+/** Validates a multi-select enum array (unique values, bounded size). */
+function readEnumArray<T extends string>(
+  record: UnknownRecord,
+  field: string,
+  allowed: readonly T[],
+  maxItems: number,
+): T[] | ProductContentError {
+  const value = record[field];
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    return invalidProduct(`The ${field} field must be an array.`, { field });
+  }
+  if (value.length > maxItems) {
+    return invalidProduct(`The ${field} field has too many values.`, {
+      field,
+      maxItems,
+    });
+  }
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string' || !(allowed as readonly string[]).includes(item)) {
+      return invalidProduct(`The ${field} field contains an invalid value.`, { field });
+    }
+    if (seen.has(item)) {
+      return invalidProduct(`The ${field} field cannot contain duplicates.`, { field });
+    }
+    seen.add(item);
+    result.push(item as T);
+  }
+  return result;
+}
+
 function readSlugField(
   record: UnknownRecord,
 ): { slug?: string } | ProductContentError {
@@ -267,8 +371,36 @@ export function parseProductPayload(input: unknown): ProductPayload | ProductCon
   if (shortDescription instanceof ProductContentError) return shortDescription;
   const description = readOptionalText(input, 'description', PRODUCT_RULES.maxLongTextLength);
   if (description instanceof ProductContentError) return description;
-  const howToUse = readOptionalText(input, 'howToUse', PRODUCT_RULES.maxLongTextLength);
-  if (howToUse instanceof ProductContentError) return howToUse;
+  const instructions = readOptionalText(
+    input,
+    'instructions',
+    PRODUCT_RULES.maxInstructionsLength,
+  );
+  if (instructions instanceof ProductContentError) return instructions;
+  const precautions = readOptionalText(
+    input,
+    'precautions',
+    PRODUCT_RULES.maxPrecautionsLength,
+  );
+  if (precautions instanceof ProductContentError) return precautions;
+  const benefits = readBenefits(input);
+  if (benefits instanceof ProductContentError) return benefits;
+  const size = readOptionalText(input, 'size', PRODUCT_RULES.maxSizeLength);
+  if (size instanceof ProductContentError) return size;
+  const skinTypes = readEnumArray(
+    input,
+    'skinTypes',
+    SKIN_TYPE_VALUES,
+    PRODUCT_RULES.maxSkinTypes,
+  );
+  if (skinTypes instanceof ProductContentError) return skinTypes;
+  const usageTypes = readEnumArray(
+    input,
+    'usageTypes',
+    USAGE_TYPE_VALUES,
+    PRODUCT_RULES.maxUsageTypes,
+  );
+  if (usageTypes instanceof ProductContentError) return usageTypes;
   const ingredients = readOptionalText(input, 'ingredients', PRODUCT_RULES.maxLongTextLength);
   if (ingredients instanceof ProductContentError) return ingredients;
   const priceLabel = readOptionalText(
@@ -308,7 +440,12 @@ export function parseProductPayload(input: unknown): ProductPayload | ProductCon
     brand,
     shortDescription,
     description,
-    howToUse,
+    instructions,
+    precautions,
+    benefits,
+    size,
+    skinTypes,
+    usageTypes,
     ingredients,
     priceLabel,
     available,
@@ -355,10 +492,53 @@ export function parseProductPatchPayload(
     if (value instanceof ProductContentError) return value;
     result.description = value;
   }
-  if (input.howToUse !== undefined) {
-    const value = readOptionalText(input, 'howToUse', PRODUCT_RULES.maxLongTextLength);
+  if (input.instructions !== undefined) {
+    const value = readOptionalText(
+      input,
+      'instructions',
+      PRODUCT_RULES.maxInstructionsLength,
+    );
     if (value instanceof ProductContentError) return value;
-    result.howToUse = value;
+    result.instructions = value;
+  }
+  if (input.precautions !== undefined) {
+    const value = readOptionalText(
+      input,
+      'precautions',
+      PRODUCT_RULES.maxPrecautionsLength,
+    );
+    if (value instanceof ProductContentError) return value;
+    result.precautions = value;
+  }
+  if (input.benefits !== undefined) {
+    const value = readBenefits(input);
+    if (value instanceof ProductContentError) return value;
+    result.benefits = value;
+  }
+  if (input.size !== undefined) {
+    const value = readOptionalText(input, 'size', PRODUCT_RULES.maxSizeLength);
+    if (value instanceof ProductContentError) return value;
+    result.size = value;
+  }
+  if (input.skinTypes !== undefined) {
+    const value = readEnumArray(
+      input,
+      'skinTypes',
+      SKIN_TYPE_VALUES,
+      PRODUCT_RULES.maxSkinTypes,
+    );
+    if (value instanceof ProductContentError) return value;
+    result.skinTypes = value;
+  }
+  if (input.usageTypes !== undefined) {
+    const value = readEnumArray(
+      input,
+      'usageTypes',
+      USAGE_TYPE_VALUES,
+      PRODUCT_RULES.maxUsageTypes,
+    );
+    if (value instanceof ProductContentError) return value;
+    result.usageTypes = value;
   }
   if (input.ingredients !== undefined) {
     const value = readOptionalText(input, 'ingredients', PRODUCT_RULES.maxLongTextLength);
@@ -405,20 +585,25 @@ export function parseProductPatchPayload(
   return result;
 }
 
+/** Maps one gallery row to its public DTO; never exposes `storageKey`. */
+export function toGalleryItemDto(item: GalleryRow): GalleryItemDto {
+  return {
+    mediaId: item.mediaId,
+    url: item.media.url,
+    position: item.position,
+    alt: item.alt,
+    mimeType: item.media.mimeType,
+    width: item.media.width,
+    height: item.media.height,
+    bytes: item.media.bytes,
+  };
+}
+
 /** Maps a persistence row to the public DTO; gallery is sorted by position. */
 export function toProductDto(row: ProductRow): ProductDto {
   const gallery: GalleryItemDto[] = [...(row.gallery ?? [])]
     .sort((left, right) => left.position - right.position)
-    .map((item) => ({
-      mediaId: item.mediaId,
-      url: item.media.url,
-      position: item.position,
-      alt: item.alt,
-      mimeType: item.media.mimeType,
-      width: item.media.width,
-      height: item.media.height,
-      bytes: item.media.bytes,
-    }));
+    .map(toGalleryItemDto);
 
   return {
     id: row.id,
@@ -427,7 +612,12 @@ export function toProductDto(row: ProductRow): ProductDto {
     brand: row.brand,
     shortDescription: row.shortDescription,
     description: row.description,
-    howToUse: row.howToUse,
+    instructions: row.instructions,
+    precautions: row.precautions,
+    benefits: [...row.benefits],
+    size: row.size,
+    skinTypes: [...row.skinTypes],
+    usageTypes: [...row.usageTypes],
     ingredients: row.ingredients,
     priceLabel: row.priceLabel,
     available: row.available,
@@ -616,4 +806,209 @@ export function buildGalleryPayload(
   }
 
   return { items: result };
+}
+
+// --- DD-CAT-02 product detail (PDP) ----------------------------------------
+
+/** Public product-sheet fields rendered by `/productos/[slug]`. */
+export type ProductPageProduct = {
+  id: string;
+  slug: string;
+  name: string;
+  brand: string;
+  shortDescription: string | null;
+  description: string | null;
+  instructions: string | null;
+  precautions: string | null;
+  benefits: string[];
+  size: string | null;
+  skinTypes: SkinTypeValue[];
+  usageTypes: UsageTypeValue[];
+  ingredients: string | null;
+  priceLabel: string | null;
+  available: boolean;
+  seoTitle: string | null;
+  seoDescription: string | null;
+};
+
+/**
+ * Approved reviews for the public sheet: summary, the newest items (capped)
+ * and the real approved total, which can be larger than `items.length`.
+ */
+export type ProductPageReviews = {
+  summary: ReviewSummary;
+  items: PublicReviewDto[];
+  totalApproved: number;
+};
+
+/** Server-only view model consumed by the PDP page and `generateMetadata`. */
+export type ProductPageData = {
+  product: ProductPageProduct;
+  gallery: GalleryItemDto[];
+  reviews: ProductPageReviews;
+};
+
+export type ProductPageReader = Pick<PrismaClient, 'product' | 'mediaAssignment' | 'review'>;
+
+/** The PDP lists at most 20 approved reviews (pagination is F3 debt, O3). */
+export const PUBLIC_REVIEW_LIMIT = 20;
+
+export type LoadProductPageOptions = {
+  /** Request id included in the review-degradation log. */
+  requestId?: string;
+  /** Test seam for the PII-free degradation log. */
+  log?: (entry: Record<string, unknown>) => void;
+};
+
+const EMPTY_REVIEW_SUMMARY: ReviewSummary = {
+  average: null,
+  count: 0,
+  distribution: [
+    { stars: 5, count: 0 },
+    { stars: 4, count: 0 },
+    { stars: 3, count: 0 },
+    { stars: 2, count: 0 },
+    { stars: 1, count: 0 },
+  ],
+};
+
+/**
+ * Reads one published, non-deleted product with its ordered gallery and the
+ * approved-review summary/list. Returns `null` for an invalid slug, a draft or
+ * a soft-deleted product so the page can answer `404` (Q-F2-07).
+ *
+ * A failure while reading reviews degrades to "no reviews" (200), never to a
+ * 500 (RNF-F2-06); a catalog/gallery failure is explicit because the sheet
+ * itself would be wrong.
+ */
+export async function loadPublishedProductBySlug(
+  prisma: ProductPageReader,
+  slug: string,
+  options: LoadProductPageOptions = {},
+): Promise<ProductPageData | null> {
+  const parsedSlug = parseSlug(slug);
+  if (parsedSlug === null) return null;
+
+  const row = await prisma.product.findFirst({
+    where: { slug: parsedSlug, published: true, deletedAt: null },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      brand: true,
+      shortDescription: true,
+      description: true,
+      instructions: true,
+      precautions: true,
+      benefits: true,
+      size: true,
+      skinTypes: true,
+      usageTypes: true,
+      ingredients: true,
+      priceLabel: true,
+      available: true,
+      seoTitle: true,
+      seoDescription: true,
+    },
+  });
+  if (row === null) return null;
+
+  const galleries = await loadProductGalleries(prisma, [row.slug]);
+  const gallery = [...(galleries.get(row.slug) ?? [])]
+    .sort((left, right) => left.position - right.position)
+    .map(toGalleryItemDto);
+
+  let reviews: ProductPageReviews = {
+    summary: EMPTY_REVIEW_SUMMARY,
+    items: [],
+    totalApproved: 0,
+  };
+
+  try {
+    const approvedWhere = { productId: row.id, status: 'APPROVED' } as const;
+    const [grouped, items] = await Promise.all([
+      prisma.review.groupBy({
+        by: ['rating'],
+        where: approvedWhere,
+        _count: { _all: true },
+      }),
+      prisma.review.findMany({
+        where: approvedWhere,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: PUBLIC_REVIEW_LIMIT,
+        select: {
+          id: true,
+          productId: true,
+          rating: true,
+          title: true,
+          body: true,
+          authorName: true,
+          verifiedPurchase: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+    reviews = {
+      summary: buildReviewSummaryFromCounts(
+        grouped.map((entry) => ({ rating: entry.rating, count: entry._count._all })),
+      ),
+      items: items.map((item) => toPublicReviewDto(item)),
+      totalApproved: grouped.reduce((sum, entry) => sum + entry._count._all, 0),
+    };
+  } catch (error) {
+    const log = options.log ?? ((entry) => console.warn(JSON.stringify(entry)));
+    log({
+      component: 'loadPublishedProductBySlug',
+      event: 'reviews_read_failed',
+      requestId: options.requestId ?? crypto.randomUUID(),
+      productSlug: row.slug,
+      errorType: safeErrorType(error),
+    });
+  }
+
+  return {
+    product: {
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      brand: row.brand,
+      shortDescription: row.shortDescription,
+      description: row.description,
+      instructions: row.instructions,
+      precautions: row.precautions,
+      benefits: [...row.benefits],
+      size: row.size,
+      skinTypes: [...row.skinTypes],
+      usageTypes: [...row.usageTypes],
+      ingredients: row.ingredients,
+      priceLabel: row.priceLabel,
+      available: row.available,
+      seoTitle: row.seoTitle,
+      seoDescription: row.seoDescription,
+    },
+    gallery,
+    reviews,
+  };
+}
+
+export const WHATSAPP_NUMBER_PATTERN = /^57\d{10}$/;
+
+export type AppConfigReader = Pick<PrismaClient, 'appConfig'>;
+
+/**
+ * Reads the storefront WhatsApp number from `app_config`. Only a value matching
+ * `^57\d{10}$` is returned; anything else hides the CTA (RF-F2-06).
+ */
+export async function loadStorefrontWhatsappNumber(
+  prisma: AppConfigReader,
+): Promise<string | null> {
+  const row = await prisma.appConfig.findUnique({
+    where: { key: 'whatsapp_number' },
+    select: { value: true },
+  });
+  if (row === null) return null;
+  const value: unknown = row.value;
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return WHATSAPP_NUMBER_PATTERN.test(trimmed) ? trimmed : null;
 }

@@ -27,6 +27,7 @@ import {
   evaluateAdminGuard,
   isLoginExemptPath,
   isProtectedPath,
+  isPublicApiPath,
   type GuardDecision,
 } from '@/lib/admin-guard';
 
@@ -42,6 +43,8 @@ export const config = {
     '/api/v1/home/:path*',
     '/api/v1/products',
     '/api/v1/products/:path*',
+    '/api/v1/reviews',
+    '/api/v1/reviews/:path*',
     '/api/v1/admin',
     '/api/v1/admin/:path*',
   ],
@@ -118,6 +121,11 @@ export default async function middleware(request: NextRequest): Promise<Response
   // Login surfaces are exempt from the session gate, but they still carry the
   // no-store policy.
   if (isLoginExemptPath(pathname)) return protectedNext();
+
+  // DD-CAT-02: the exact public review route never resolves an admin session.
+  // The route handler owns its own no-store headers and anti-spam checks.
+  if (isPublicApiPath(pathname, request.method)) return protectedNext();
+
   if (!isProtectedPath(pathname)) return NextResponse.next();
 
   const adminEnabled = process.env.MEDIA_ADMIN_ENABLED === 'true';

@@ -36,6 +36,11 @@ const marcellus = Marcellus({
  * Postgres. The Home page (`app/page.tsx`) is `force-dynamic` and overrides the
  * image with the effective source (env default + `AppConfig` override).
  */
+// DD-CAT-02 section 4.5.4: one switch controls the pre-launch indexability of
+// the whole storefront. The PDP repeats it in its own metadata so a product
+// sheet is never indexed while the site is in the `noindex` window.
+const STORE_INDEXABLE = process.env.STORE_INDEXABLE === 'true';
+
 export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: new URL(SITE_URL),
@@ -43,7 +48,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description: SITE_DESCRIPTION,
     openGraph: openGraphWithImage(getLocalHomeMedia().ogImage),
     twitter: { card: 'summary_large_image' },
-    robots: { index: false, follow: false },
+    robots: STORE_INDEXABLE ? { index: true, follow: true } : { index: false, follow: false },
   };
 }
 

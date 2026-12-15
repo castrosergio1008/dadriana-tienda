@@ -84,11 +84,9 @@ const stubs = [
     heading: 'Buscar',
     empty: 'La búsqueda estará disponible cuando se publique el catálogo.',
   },
-  {
-    path: '/productos/ejemplo',
-    heading: 'Producto',
-    empty: 'Ficha de producto pendiente de publicar.',
-  },
+  // DD-CAT-02: `/productos/[slug]` is no longer a stub. It is a DB-backed
+  // dynamic sheet (404 for unknown slugs) covered by the DB-backed admin E2E
+  // runner; this suite is intentionally DB-free, so it does not exercise it.
 ];
 
 test.describe('Home smoke (DB-free)', () => {

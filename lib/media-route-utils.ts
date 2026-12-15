@@ -14,6 +14,7 @@ import {
   jsonResponse,
   logStructured,
   safeErrorType,
+  type ApiErrorCode,
 } from './admin-errors';
 import {
   assertSafeMutationRequest,
@@ -98,6 +99,13 @@ export function assertUploadEnabled(env: MediaEnv): void {
   }
 }
 
+/** DD-CAT-02: reviews are off by default until the legal copy is published. */
+export function assertReviewsEnabled(env: MediaEnv): void {
+  if (!env.reviewsEnabled) {
+    throw new ApiError(423, 'REVIEWS_DISABLED', 'Reviews are disabled.');
+  }
+}
+
 /** Dev-only convenience record. Production can never build one. */
 function devBypassSession(runtime: MediaRuntime): AdminSessionRecord {
   return {
@@ -160,9 +168,55 @@ export async function enforceApiRateLimit(
   );
 }
 
-export async function readJsonBody(request: Request): Promise<unknown> {
+export type ReadJsonBodyOptions = {
+  /** Rejects a body larger than this many bytes with 413 before parsing. */
+  maxBytes?: number;
+  tooLargeCode?: ApiErrorCode;
+  tooLargeMessage?: string;
+};
+
+/**
+ * Reads a JSON body. With `maxBytes` the handler enforces a hard edge limit:
+ * `Content-Length` is checked first and the raw text is measured as a fallback
+ * for chunked requests. Existing callers keep the previous behaviour.
+ */
+export async function readJsonBody(
+  request: Request,
+  options: ReadJsonBodyOptions = {},
+): Promise<unknown> {
+  const {
+    maxBytes,
+    tooLargeCode = 'TOO_LARGE',
+    tooLargeMessage = 'The request body is too large.',
+  } = options;
+
+  if (maxBytes === undefined) {
+    try {
+      return (await request.json()) as unknown;
+    } catch {
+      throw new ApiError(400, 'INVALID_REQUEST', 'The request body must be valid JSON.');
+    }
+  }
+
+  const contentLength = request.headers.get('content-length');
+  if (contentLength !== null) {
+    const parsed = Number.parseInt(contentLength, 10);
+    if (Number.isFinite(parsed) && parsed > maxBytes) {
+      throw new ApiError(413, tooLargeCode, tooLargeMessage);
+    }
+  }
+
+  let text: string;
   try {
-    return (await request.json()) as unknown;
+    text = await request.text();
+  } catch {
+    throw new ApiError(400, 'INVALID_REQUEST', 'The request body could not be read.');
+  }
+  if (new TextEncoder().encode(text).byteLength > maxBytes) {
+    throw new ApiError(413, tooLargeCode, tooLargeMessage);
+  }
+  try {
+    return JSON.parse(text) as unknown;
   } catch {
     throw new ApiError(400, 'INVALID_REQUEST', 'The request body must be valid JSON.');
   }

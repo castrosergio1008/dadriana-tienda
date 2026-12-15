@@ -1,0 +1,379 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+
+import { PrismaClient, type Prisma } from '@prisma/client';
+import { expect, test, type Page } from '@playwright/test';
+
+// DD-CAT-02 storefront E2E for the product detail page. The storefront suite
+// (`playwright.config.ts`) is intentionally DB-free, so these specs live in the
+// DB-backed admin runner: the PDP reads products, galleries and reviews from
+// PostgreSQL on every request.
+
+const DATABASE_URL =
+  process.env.ADMIN_E2E_DATABASE_URL ?? 'postgresql://mvp:mvp@127.0.0.1:5432/mvp_test';
+const ORIGIN = 'http://127.0.0.1:3000';
+
+const prisma = new PrismaClient({
+  datasources: { db: { url: DATABASE_URL } },
+});
+
+const axeSource = readFileSync(join(process.cwd(), 'node_modules/axe-core/axe.min.js'), 'utf8');
+
+type AxeViolation = { id: string; impact?: string; nodes: number };
+
+async function runAxe(page: Page): Promise<AxeViolation[]> {
+  return page.evaluate(async () => {
+    const axe = (
+      window as Window & {
+        axe?: {
+          run: (
+            context: unknown,
+            options: unknown,
+          ) => Promise<{ violations: AxeViolation[] }>;
+        };
+      }
+    ).axe;
+    if (!axe) throw new Error('axe-core was not injected');
+    const result = await axe.run(document, {
+      runOnly: {
+        type: 'tag',
+        values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+      },
+    });
+    return result.violations.map((violation) => ({
+      id: violation.id,
+      impact: violation.impact,
+      nodes: violation.nodes.length,
+    }));
+  });
+}
+
+async function expectCleanAxe(page: Page, label: string): Promise<void> {
+  const violations = await runAxe(page);
+  expect(
+    violations.filter(
+      (violation) => violation.impact === 'critical' || violation.impact === 'serious',
+    ),
+    label,
+  ).toEqual([]);
+}
+
+async function login(page: Page): Promise<void> {
+  const response = await page.request.post('/api/v1/admin/login', {
+    headers: {
+      'x-admin-request': '1',
+      'Content-Type': 'application/json',
+      Origin: ORIGIN,
+      'Sec-Fetch-Site': 'same-origin',
+    },
+    data: { username: 'admin', password: 'test-admin-password', returnTo: '/admin' },
+  });
+  expect(response.ok(), await response.text()).toBeTruthy();
+}
+
+async function seedMedia(count: number, altPrefix = 'Imagen'): Promise<string[]> {
+  const ids: string[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const id = randomUUID();
+    await prisma.media.create({
+      data: {
+        id,
+        storageKey: `media/${id}/original.jpg`,
+        url: `https://pub-example.r2.dev/media/${id}/original.jpg`,
+        mimeType: 'image/jpeg',
+        width: 800 + index,
+        height: 1000,
+        bytes: 20_000,
+        alt: `${altPrefix} ${index + 1}`,
+        checksum: id.replace(/-/g, ''),
+      },
+    });
+    ids.push(id);
+  }
+  return ids;
+}
+
+function productData(overrides: Record<string, unknown> = {}): Prisma.ProductCreateInput {
+  return {
+    slug: `pdp-e2e-${randomUUID().slice(0, 8)}`,
+    name: 'Crema E2E',
+    brand: "D'Adriana",
+    shortDescription: 'Piel seca y sensible',
+    description: 'Descripción completa del producto.',
+    instructions: 'Aplicar de noche sobre la piel limpia.',
+    precautions: 'Evitar contacto con los ojos.',
+    benefits: ['Hidrata', 'Nutre', 'Repara'],
+    size: '400 ml',
+    skinTypes: ['DRY', 'SENSITIVE'],
+    usageTypes: ['NIGHTLY'],
+    ingredients: 'Aqua, glicerina.',
+    priceLabel: '$ 45.000',
+    available: true,
+    published: true,
+    seoTitle: null,
+    seoDescription: null,
+    ...overrides,
+  } as Prisma.ProductCreateInput;
+}
+
+async function setWhatsappNumber(value: string | null): Promise<void> {
+  if (value === null) {
+    await prisma.appConfig.delete({ where: { key: 'whatsapp_number' } }).catch(() => undefined);
+    return;
+  }
+  await prisma.appConfig.upsert({
+    where: { key: 'whatsapp_number' },
+    create: { key: 'whatsapp_number', value },
+    update: { value },
+  });
+}
+
+test.beforeEach(async () => {
+  await prisma.review.deleteMany({});
+  await prisma.mediaAssignment.deleteMany({});
+  await prisma.product.deleteMany({});
+  await prisma.media.deleteMany({});
+  await prisma.adminSession.deleteMany({});
+  await prisma.adminAudit.deleteMany({});
+  await prisma.rateLimitEvent.deleteMany({});
+  await setWhatsappNumber('573001234567');
+});
+
+test.afterAll(async () => {
+  await setWhatsappNumber(null);
+  await prisma.$disconnect();
+});
+
+test('PDP renders the full sheet, the WhatsApp CTA and the SEO contract', async ({
+  page,
+}) => {
+  const mediaIds = await seedMedia(2);
+  const product = await prisma.product.create({ data: productData() });
+  await prisma.mediaAssignment.createMany({
+    data: mediaIds.map((mediaId, index) => ({
+      mediaId,
+      scope: 'PRODUCT',
+      slot: 'PRODUCT_GALLERY',
+      refKey: product.slug,
+      position: index + 1,
+      alt: `Imagen ${index + 1}`,
+    })),
+  });
+
+  const response = await page.goto(`/productos/${product.slug}`);
+  expect(response?.status()).toBe(200);
+
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Crema E2E');
+  await expect(page.getByText("D'Adriana", { exact: true })).toBeVisible();
+  await expect(page.getByText('$ 45.000')).toBeVisible();
+  await expect(page.getByText('Disponible')).toBeVisible();
+  await expect(page.getByText('400 ml')).toBeVisible();
+  await expect(page.getByText('Seca, Sensible')).toBeVisible();
+  await expect(page.getByText('Nocturno')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Beneficios' })).toBeVisible();
+  await expect(page.getByText('Hidrata')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Indicaciones de uso' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Precauciones' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ingredientes' })).toBeVisible();
+
+  const cta = page.getByTestId('whatsapp-cta');
+  await expect(cta).toHaveText('Comprar por WhatsApp');
+  const href = await cta.getAttribute('href');
+  expect(href).not.toBeNull();
+  const ctaUrl = new URL(href as string);
+  expect(ctaUrl.origin + ctaUrl.pathname).toBe('https://wa.me/573001234567');
+  expect(decodeURIComponent(ctaUrl.searchParams.get('text') ?? '')).toBe(
+    "Hola, quiero comprar Crema E2E de D'Adriana ($ 45.000).",
+  );
+
+  // SEO: canonical, OG image and robots. Reviews are empty, so the JSON-LD
+  // must NOT invent an aggregateRating.
+  const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
+  expect(canonical).not.toBeNull();
+  expect(new URL(canonical as string, ORIGIN).pathname).toBe(
+    `/productos/${product.slug}`,
+  );
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    'content',
+    "Crema E2E — D'Adriana | D'Adriana Tienda",
+  );
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+    'content',
+    `https://pub-example.r2.dev/media/${mediaIds[0]}/original.jpg`,
+  );
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    'content',
+    'noindex, nofollow',
+  );
+  const headers = await page.request.get(`/productos/${product.slug}`);
+  expect(headers.headers()['x-robots-tag']).toBe('noindex, nofollow');
+
+  const jsonLd = await page.locator('script[type="application/ld+json"]').first().textContent();
+  expect(jsonLd).toContain('"@type":"Product"');
+  expect(jsonLd).toContain('"name":"Crema E2E"');
+  expect(jsonLd).not.toContain('aggregateRating');
+
+  // Accessibility at the two key breakpoints.
+  for (const width of [375, 1440]) {
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 1024 });
+    await page.goto(`/productos/${product.slug}`);
+    await page.addScriptTag({ content: axeSource });
+    await expectCleanAxe(page, `PDP at ${width}px`);
+  }
+});
+
+test('an out-of-stock product keeps a clickable availability CTA', async ({ page }) => {
+  const product = await prisma.product.create({
+    data: productData({ slug: 'agotado-e2e', available: false }),
+  });
+
+  await page.goto(`/productos/${product.slug}`);
+
+  await expect(page.getByText('Agotado')).toBeVisible();
+  const cta = page.getByTestId('whatsapp-cta');
+  await expect(cta).toHaveText('Consulta disponibilidad por WhatsApp');
+  const href = await cta.getAttribute('href');
+  const ctaUrl = new URL(href as string);
+  expect(decodeURIComponent(ctaUrl.searchParams.get('text') ?? '')).toBe(
+    "Hola, ¿tienes disponibilidad de Crema E2E de D'Adriana?",
+  );
+});
+
+test('draft, deleted and unknown products answer 404', async ({ page }) => {
+  const draft = await prisma.product.create({
+    data: productData({ slug: 'borrador-e2e', published: false }),
+  });
+  const deleted = await prisma.product.create({
+    data: productData({
+      slug: 'eliminado-e2e',
+      deletedAt: new Date('2026-12-01T00:00:00.000Z'),
+    }),
+  });
+
+  for (const slug of [draft.slug, deleted.slug, 'no-existe-e2e']) {
+    const response = await page.goto(`/productos/${slug}`);
+    expect(response?.status()).toBe(404);
+  }
+});
+
+test('a submitted review stays pending, is approved in admin and then appears on the PDP', async ({
+  page,
+}) => {
+  const product = await prisma.product.create({ data: productData() });
+
+  await page.goto(`/productos/${product.slug}`);
+  await expect(page.getByText('Sé la primera persona en opinar')).toBeVisible();
+
+  // The server discards submissions faster than 3 s (anti-spam), so the E2E
+  // waits for the honest minimum before sending.
+  await page.getByRole('radio', { name: '5 de 5 estrellas' }).check();
+  await page.getByLabel('Título *').fill('Excelente producto');
+  await page.getByLabel('Comentario *').fill('Me encantó, deja la piel suave.');
+  await page.getByLabel('Nombre *').fill('Ana Pérez');
+  await page.getByLabel('Correo electrónico (opcional)').fill('ana@example.com');
+  await page.getByLabel(/Acepto que mi opinión se publique/).check();
+  await page.waitForTimeout(3_200);
+  await page.getByRole('button', { name: 'Enviar opinión' }).click();
+
+  await expect(page.getByText('Gracias, tu opinión está en revisión.')).toBeVisible();
+
+  const pending = await prisma.review.findFirst({ where: { productId: product.id } });
+  expect(pending).not.toBeNull();
+  expect(pending?.status).toBe('PENDING');
+  expect(pending?.authorEmail).toBe('ana@example.com');
+
+  // It is not public yet.
+  await page.reload();
+  await expect(page.getByText('Sé la primera persona en opinar')).toBeVisible();
+
+  await login(page);
+  await page.goto('/admin/reviews');
+  await expect(page.getByRole('heading', { name: 'Opiniones' })).toBeVisible();
+  const card = page.locator('[data-review-card]').filter({ hasText: 'Excelente producto' });
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Aprobar' }).click();
+  await expect(page.getByText('Opinión actualizada.')).toBeVisible();
+
+  await page.goto(`/productos/${product.slug}`);
+  await expect(page.getByText('Excelente producto')).toBeVisible();
+  await expect(page.getByText('Por Ana Pérez')).toBeVisible();
+  await expect(page.getByText('1 opinión')).toBeVisible();
+
+  const jsonLd = await page.locator('script[type="application/ld+json"]').first().textContent();
+  expect(jsonLd).toContain('aggregateRating');
+  expect(jsonLd).toContain('"ratingValue":5');
+});
+
+test('moderation can reject, reopen, verify and delete a review', async ({ page }) => {
+  const product = await prisma.product.create({ data: productData() });
+  const base = {
+    productId: product.id,
+    title: 'Buen producto',
+    body: 'Cumplio con lo prometido.',
+    authorName: 'Ana',
+    consentVersion: '2026-12',
+    consentAt: new Date(),
+  };
+  const rejected = await prisma.review.create({
+    data: { ...base, rating: 2, status: 'REJECTED', title: 'Buen producto' },
+  });
+  const approved = await prisma.review.create({
+    data: { ...base, rating: 4, status: 'APPROVED', title: 'Calidad buena' },
+  });
+
+  await login(page);
+  await page.goto('/admin/reviews');
+  await expect(page.getByRole('heading', { name: 'Opiniones' })).toBeVisible();
+
+  // Reopen the rejected review (the default filter is PENDING).
+  await page.goto('/admin/reviews?status=REJECTED');
+  const rejectedCard = page.locator('[data-review-card]').filter({ hasText: 'Buen producto' });
+  await expect(rejectedCard.getByText('Rechazada')).toBeVisible();
+  await rejectedCard.getByRole('button', { name: 'Reabrir' }).click();
+  await expect(page.getByText('Opinión actualizada.')).toBeVisible();
+
+  // Verify the approved review.
+  await page.goto('/admin/reviews?status=APPROVED');
+  const approvedCard = page
+    .locator('[data-review-card]')
+    .filter({ hasText: 'Calidad buena' });
+  await approvedCard.getByRole('button', { name: 'Marcar compra verificada' }).click();
+  await expect(page.getByText('Opinión actualizada.')).toBeVisible();
+  await expect(approvedCard.getByText('Compra verificada')).toBeVisible();
+
+  // Delete the reopened review (two-step confirmation).
+  await page.goto('/admin/reviews?status=PENDING');
+  const remaining = page.locator('[data-review-card]').filter({ hasText: 'Buen producto' });
+  await remaining.getByRole('button', { name: 'Eliminar' }).click();
+  await remaining.getByRole('button', { name: 'Confirmar eliminación' }).click();
+  await expect(page.getByText('Opinión eliminada.')).toBeVisible();
+  expect(await prisma.review.findUnique({ where: { id: rejected.id } })).toBeNull();
+  expect(await prisma.review.findUnique({ where: { id: approved.id } })).not.toBeNull();
+});
+
+test('the product screen shows the inline moderation list and passes axe', async ({ page }) => {
+  const product = await prisma.product.create({ data: productData() });
+  await prisma.review.create({
+    data: {
+      productId: product.id,
+      rating: 5,
+      title: 'Inline E2E',
+      body: 'Opinion para la pantalla del producto.',
+      authorName: 'Ana',
+      consentVersion: '2026-12',
+      consentAt: new Date(),
+    },
+  });
+
+  await login(page);
+  await page.goto(`/admin/products/${product.id}`);
+  await expect(page.getByRole('heading', { name: 'Opiniones del producto' })).toBeVisible();
+  const card = page.locator('[data-review-card]').filter({ hasText: 'Inline E2E' });
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Aprobar' }).click();
+  await expect(page.getByText('Opinión actualizada.')).toBeVisible();
+
+  await page.addScriptTag({ content: axeSource });
+  await expectCleanAxe(page, 'product moderation screen');
+});

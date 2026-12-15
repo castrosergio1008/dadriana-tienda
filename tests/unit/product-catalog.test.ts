@@ -36,7 +36,12 @@ function productRow(overrides: Partial<ProductRow> = {}): ProductRow {
     brand: "D'Adriana",
     shortDescription: 'Piel seca',
     description: 'Descripción',
-    howToUse: 'De noche',
+    instructions: 'De noche',
+    precautions: 'Evitar contacto con los ojos',
+    benefits: ['Hidrata', 'Nutre'],
+    size: '400 ml',
+    skinTypes: ['DRY', 'SENSITIVE'],
+    usageTypes: ['NIGHTLY'],
     ingredients: 'Aqua',
     priceLabel: '$ 45.000',
     available: true,
@@ -110,7 +115,12 @@ describe('parseProductPayload', () => {
       brand: "D'Adriana",
       shortDescription: null,
       description: null,
-      howToUse: null,
+      instructions: null,
+      precautions: null,
+      benefits: [],
+      size: null,
+      skinTypes: [],
+      usageTypes: [],
       ingredients: null,
       priceLabel: null,
       available: true,
@@ -127,6 +137,12 @@ describe('parseProductPayload', () => {
       brand: 'Marca',
       shortDescription: '  ',
       priceLabel: ' $ 45.000 ',
+      instructions: ' Aplicar de noche ',
+      precautions: ' Evitar ojos ',
+      benefits: [' Hidrata ', 'Nutre'],
+      size: ' 400 ml ',
+      skinTypes: ['DRY', 'SENSITIVE'],
+      usageTypes: ['NIGHTLY'],
       available: false,
       published: true,
       seoTitle: 'SEO',
@@ -135,6 +151,12 @@ describe('parseProductPayload', () => {
       slug: 'crema-facial',
       shortDescription: null,
       priceLabel: '$ 45.000',
+      instructions: 'Aplicar de noche',
+      precautions: 'Evitar ojos',
+      benefits: ['Hidrata', 'Nutre'],
+      size: '400 ml',
+      skinTypes: ['DRY', 'SENSITIVE'],
+      usageTypes: ['NIGHTLY'],
       available: false,
       published: true,
       seoTitle: 'SEO',
@@ -207,7 +229,12 @@ describe('parseProductPatchPayload', () => {
         brand: ' Marca ',
         shortDescription: ' Corta ',
         description: ' Descripción ',
-        howToUse: ' Uso ',
+        instructions: ' Uso ',
+        precautions: ' Precaución ',
+        benefits: [' Hidrata ', 'Nutre'],
+        size: ' 400 ml ',
+        skinTypes: ['DRY'],
+        usageTypes: ['NIGHTLY'],
         ingredients: ' Ingr ',
         priceLabel: ' $ 1.000 ',
         available: false,
@@ -221,7 +248,12 @@ describe('parseProductPatchPayload', () => {
       brand: 'Marca',
       shortDescription: 'Corta',
       description: 'Descripción',
-      howToUse: 'Uso',
+      instructions: 'Uso',
+      precautions: 'Precaución',
+      benefits: ['Hidrata', 'Nutre'],
+      size: '400 ml',
+      skinTypes: ['DRY'],
+      usageTypes: ['NIGHTLY'],
       ingredients: 'Ingr',
       priceLabel: '$ 1.000',
       available: false,
@@ -238,7 +270,12 @@ describe('parseProductPatchPayload', () => {
       brand: '',
       shortDescription: 42,
       description: {},
-      howToUse: [],
+      instructions: [],
+      precautions: 42,
+      benefits: 'Hidrata',
+      size: 42,
+      skinTypes: ['DRY', 'DRY'],
+      usageTypes: ['NOPE'],
       ingredients: 1,
       priceLabel: 'x'.repeat(PRODUCT_RULES.maxPriceLabelLength + 1),
       seoTitle: 'x'.repeat(PRODUCT_RULES.maxSeoTitleLength + 1),
@@ -260,6 +297,108 @@ describe('parseProductPatchPayload', () => {
   });
 });
 
+describe('product sheet fields (DD-CAT-02)', () => {
+  it('accepts 0..5 benefits and trims them', () => {
+    const empty = parseProductPayload({ name: 'Crema', brand: 'Marca', benefits: [] });
+    expect(empty).toMatchObject({ benefits: [] });
+
+    const five = parseProductPayload({
+      name: 'Crema',
+      brand: 'Marca',
+      benefits: [' uno ', 'dos', 'tres', 'cuatro', 'cinco'],
+    });
+    expect(five).toMatchObject({ benefits: ['uno', 'dos', 'tres', 'cuatro', 'cinco'] });
+  });
+
+  it('rejects more than five benefits, empty items, duplicates and long items', () => {
+    const tooMany = parseProductPayload({
+      name: 'Crema',
+      brand: 'Marca',
+      benefits: ['a', 'b', 'c', 'd', 'e', 'f'],
+    });
+    expect(tooMany).toBeInstanceOf(ProductContentError);
+
+    const emptyItem = parseProductPayload({
+      name: 'Crema',
+      brand: 'Marca',
+      benefits: ['Hidrata', '   '],
+    });
+    expect(emptyItem).toBeInstanceOf(ProductContentError);
+
+    const duplicate = parseProductPayload({
+      name: 'Crema',
+      brand: 'Marca',
+      benefits: ['Hidrata', 'hidrata'],
+    });
+    expect(duplicate).toBeInstanceOf(ProductContentError);
+
+    const tooLong = parseProductPayload({
+      name: 'Crema',
+      brand: 'Marca',
+      benefits: ['x'.repeat(PRODUCT_RULES.maxBenefitLength + 1)],
+    });
+    expect(tooLong).toBeInstanceOf(ProductContentError);
+  });
+
+  it('validates the controlled skin and usage enums', () => {
+    const valid = parseProductPayload({
+      name: 'Crema',
+      brand: 'Marca',
+      skinTypes: ['NORMAL', 'MIXED'],
+      usageTypes: ['DAILY', 'NIGHTLY'],
+    });
+    expect(valid).toMatchObject({
+      skinTypes: ['NORMAL', 'MIXED'],
+      usageTypes: ['DAILY', 'NIGHTLY'],
+    });
+
+    for (const input of [
+      { skinTypes: ['UNKNOWN'] },
+      { skinTypes: ['DRY', 'DRY'] },
+      { usageTypes: ['SOMETIMES'] },
+      { usageTypes: ['DAILY', 'DAILY'] },
+    ]) {
+      expect(parseProductPayload({ name: 'Crema', brand: 'Marca', ...input })).toBeInstanceOf(
+        ProductContentError,
+      );
+    }
+  });
+
+  it('enforces the presentation length and long-text limits', () => {
+    expect(
+      parseProductPayload({
+        name: 'Crema',
+        brand: 'Marca',
+        size: 'x'.repeat(PRODUCT_RULES.maxSizeLength + 1),
+      }),
+    ).toBeInstanceOf(ProductContentError);
+    expect(
+      parseProductPayload({
+        name: 'Crema',
+        brand: 'Marca',
+        instructions: 'x'.repeat(PRODUCT_RULES.maxInstructionsLength + 1),
+      }),
+    ).toBeInstanceOf(ProductContentError);
+    expect(
+      parseProductPayload({
+        name: 'Crema',
+        brand: 'Marca',
+        precautions: 'x'.repeat(PRODUCT_RULES.maxPrecautionsLength + 1),
+      }),
+    ).toBeInstanceOf(ProductContentError);
+  });
+
+  it('ignores the retired howToUse field', () => {
+    const result = parseProductPayload({
+      name: 'Crema',
+      brand: 'Marca',
+      howToUse: 'De noche',
+    });
+    expect(result).not.toHaveProperty('howToUse');
+    expect(result).toMatchObject({ instructions: null });
+  });
+});
+
 describe('toProductDto', () => {
   it('maps fields, sorts the gallery by position and formats ISO dates', () => {
     const dto = toProductDto(
@@ -275,6 +414,12 @@ describe('toProductDto', () => {
     expect(dto.gallery.map((item) => item.position)).toEqual([1, 2]);
     expect(dto.createdAt).toBe('2026-12-01T10:00:00.000Z');
     expect(dto.updatedAt).toBe('2026-12-02T10:00:00.000Z');
+    expect(dto.instructions).toBe('De noche');
+    expect(dto.precautions).toBe('Evitar contacto con los ojos');
+    expect(dto.benefits).toEqual(['Hidrata', 'Nutre']);
+    expect(dto.size).toBe('400 ml');
+    expect(dto.skinTypes).toEqual(['DRY', 'SENSITIVE']);
+    expect(dto.usageTypes).toEqual(['NIGHTLY']);
     expect(JSON.stringify(dto)).not.toContain('storageKey');
   });
 });

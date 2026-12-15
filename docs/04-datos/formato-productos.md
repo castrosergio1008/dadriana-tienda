@@ -38,13 +38,15 @@
 | **\*Precio** (texto, ej. `$ 89.900`) | |
 | Precio anterior (solo si es real) | |
 | **\*Descripción corta** (1–2 frases, ≤160 caracteres) | |
-| **\*Beneficios** (3, uno por línea) | |
+| **\*Beneficios** (0–5, uno por línea, ≤140 caracteres cada uno) | |
 | **Para quién es** | |
+| **Tipo de piel** (Normal, Seca, Grasa, Mixta, Sensible, Madura) | |
+| **Uso** (Diario, Nocturno, Semanal, Cuando sea necesario) | |
 | Textura / fragancia | |
 | Ingredientes / activos destacados | |
-| Modo de uso (pasos) | |
+| Indicaciones de uso (pasos) | |
 | Precauciones | |
-| Variantes (tamaño — precio — stock) | |
+| Presentación (tamaño, ej. `400 ml`) | |
 | **\*Disponibilidad** (Disponible / Últimas / Agotado / Bajo pedido) | |
 | Envío (si aplica) | |
 | Retracto (si aplica) | |
