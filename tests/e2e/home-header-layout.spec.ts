@@ -259,15 +259,15 @@ test.describe('Home header layout (DD-HOME-26)', () => {
     await expect(header).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 
     await page.evaluate(() => window.scrollTo(0, 400));
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(400); // 300 ms colour transition
 
-    const styles = await header.evaluate((element) => {
-      const computed = getComputedStyle(element);
-      return { backgroundColor: computed.backgroundColor, backdropFilter: computed.backdropFilter };
-    });
-    const alpha = styles.backgroundColor.match(/rgba?\(([^)]+)\)/)?.[1].split(',').map(Number)[3];
-    // Transparent background (alpha 0) with a light backdrop blur keeps the
-    // dark text readable over the content.
-    expect(alpha === 0 || styles.backdropFilter !== 'none').toBe(true);
+    const background = await header.evaluate((element) => getComputedStyle(element).backgroundColor);
+    const alpha = background.match(/rgba?\(([^)]+)\)/)?.[1].split(',').map(Number)[3];
+    // Transparent background; the backdrop blur keeps the dark text readable.
+    expect(alpha).toBe(0);
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(400);
+    await expect(header).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   });
 });
