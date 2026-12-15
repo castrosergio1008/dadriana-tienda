@@ -1193,12 +1193,12 @@ test('HOME-E2E-54: served bitmap keeps at least 1x density at 1440 and 375 @smok
   expect(mobile.naturalWidth).toBeGreaterThanOrEqual(mobile.frameWidth);
 });
 
-test('HOME-E2E-56: slide 04 fills the frame with cover and keeps a stable frame @smoke', async ({
+test('HOME-E2E-56: slide 04 keeps the frame geometry with contain and a stable frame @smoke', async ({
   page,
 }) => {
   // globals.css: the frame ratio is 4/5 below 768px and 3000/1100 above it,
-  // while the images use `object-fit: cover`: the whole bitmap is scaled to
-  // fill the frame (cropping, never letterboxing) and the reserved height
+  // while the images use `object-contain`: the whole bitmap stays visible
+  // (letterboxed only when the asset ratio differs) and the reserved height
   // avoids CLS.
   await page.addInitScript(() => {
     window.__layoutShift = 0;
