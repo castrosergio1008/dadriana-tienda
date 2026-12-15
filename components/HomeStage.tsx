@@ -121,7 +121,7 @@ export function HomeStage({ chrome, heroCopy, slides, children }: HomeStageProps
                   alt: slide.alt,
                   fill: true as const,
                   sizes: '100vw',
-                  className: 'object-cover',
+                  className: 'object-contain',
                   decoding: 'async' as const,
                   priority: index === 0,
                 };

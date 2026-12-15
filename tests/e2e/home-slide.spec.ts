@@ -356,12 +356,12 @@ async function assertBandGeometry(
 
   expect(band.images).toHaveLength(SLIDE_COUNT);
   for (const image of band.images) {
-    expect(image.fit).toBe('cover');
+    expect(image.fit).toBe('contain');
     expect(image.naturalWidth).toBeGreaterThan(0);
     expect(image.sourceWidth).toBeGreaterThan(0);
   }
   // The frame reserves the breakpoint ratio: portrait 4/5 or landscape
-  // 3000/1100. Slide 04 is 2880x1100 but `object-fit: cover` fills the frame.
+  // 3000/1100. Images use `object-fit: contain` so they are never cropped.
   const expectedRatio = width < 768 ? 4 / 5 : 3000 / 1100;
   expect(Math.abs(band.width / band.height - expectedRatio)).toBeLessThan(0.02);
   expect(Math.abs(band.width - width)).toBeLessThanOrEqual(1);
@@ -1245,20 +1245,20 @@ test('HOME-E2E-56: slide 04 fills the frame with cover and keeps a stable frame 
       };
     });
 
-    expect(cover.fit, `${width}px object-fit`).toBe('cover');
+    expect(cover.fit, `${width}px object-fit`).toBe('contain');
     expect(
       Math.abs(cover.frameHeight - bandHeight),
       `${width}px band height`,
     ).toBeLessThanOrEqual(1);
-    // cover scales the bitmap to fill both dimensions: no pillarbox gap.
+    // `contain` keeps the whole bitmap inside the frame: no crop, and at least
+    // one dimension touches the frame edge.
     expect(
-      Math.abs(cover.imageWidth - cover.frameWidth),
-      `${width}px image fill width`,
-    ).toBeLessThanOrEqual(1);
-    expect(
-      Math.abs(cover.imageHeight - cover.frameHeight),
-      `${width}px image fill height`,
-    ).toBeLessThanOrEqual(1);
+      Math.abs(cover.imageWidth - cover.frameWidth) <= 1 ||
+        Math.abs(cover.imageHeight - cover.frameHeight) <= 1,
+      `${width}px image touches a frame edge`,
+    ).toBe(true);
+    expect(cover.imageWidth).toBeLessThanOrEqual(cover.frameWidth + 1);
+    expect(cover.imageHeight).toBeLessThanOrEqual(cover.frameHeight + 1);
 
     const slideFour = await readSlideMetrics(page);
     await goToSlide(page, 1);

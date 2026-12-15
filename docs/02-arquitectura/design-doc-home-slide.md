@@ -284,7 +284,7 @@ HOME-E2E-35 mide los colores **compuestos realmente pintados** en la franja de t
 Reglas:
 
 - Copia byte-for-byte de `Imagenes/` a `public/slides/`; **los originales no se editan ni se sirven**. El slide 03 se copia aunque ya exista en `public/products/` para mantener un único manifiesto de slides y permitir recortes independientes; se acepta la duplicación de 104 KB como coste de reversibilidad (R-22-09).
-- `next/image` con `fill`, `object-cover`, `sizes="100vw"`, `srcset` 400/800/1600 generado por el optimizador, AVIF/WebP negociados por `Accept`. `priority` **solo** en slide 01; slides 02/03 con `loading="lazy"` y `decoding="async"`.
+- `next/image` con `fill`, `object-contain`, `sizes="100vw"`, `srcset` 400/800/1600 generado por el optimizador, AVIF/WebP negociados por `Accept`. `priority` **solo** en slide 01; slides 02/03 con `loading="lazy"` y `decoding="async"`. (DD-HOME-27 v0.4 §14: sin recorte; reconfirmado por el cliente el 15-dic-2026 con imágenes servidas desde la base de datos.)
 - El contenedor multimedia es `absolute inset-0` dentro de un hero con altura reservada: no hay desplazamiento al cargar (CLS objetivo 0).
 - Sin `portada.jpg`, sin imágenes de Nihlo, sin URLs `http(s)` en el bundle. HOME-E2E-38 verifica los tres paths y los hashes de origen.
 
