@@ -1,7 +1,7 @@
 # Design Doc: Catálogo de productos — Fase 2 (PDP + valoraciones + campos ampliados)
 
 - **Autor:** `forge-architect` (Staff Engineer, APEX FORGE)
-- **Estado:** **Draft — In Review** (pendiente de aprobación del Comandante y visto bueno de `forge-sentinel` por PII/consentimiento)
+- **Estado:** **Approved** — 16-dic-2026 por `apex-forge` (Comandante), con las resoluciones de la sección 10.2. Pendiente el visto bueno de `forge-sentinel` para activar reseñas en producción (PII/consentimiento).
 - **Fecha:** 15 de diciembre de 2026
 - **Decisor:** `apex-forge` (Comandante)
 - **ID:** DD-CAT-02
