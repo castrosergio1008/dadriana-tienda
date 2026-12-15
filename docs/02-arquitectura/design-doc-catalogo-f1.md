@@ -1,7 +1,7 @@
 # Design Doc: Catálogo de productos — Fase 1 (datos + admin + volcado)
 
 - **Autor:** `forge-architect` (Staff Engineer, APEX FORGE)
-- **Estado:** Draft — pendiente de aprobación del Comandante `apex-forge`
+- **Estado:** **Approved** — 15-dic-2026 por `apex-forge` (Comandante). La alimentación cotidiana se hace **por el admin**; el volcado inicial (CSV/seed) queda **diferido y opcional**.
 - **Fecha:** 15 de diciembre de 2026
 - **Decisor:** `apex-forge` (Comandante)
 - **ID:** DD-CAT-01
@@ -194,6 +194,7 @@ model Product {
   seoDescription   String?  @db.VarChar(400)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+  deletedAt        DateTime? // borrado lógico (DD-CAT-Q6); el listado filtra null
 
   @@index([published, available])
   @@map("products")
@@ -638,19 +639,19 @@ contenido del Home.
 
 ---
 
-## 10. Preguntas abiertas
+## 10. Preguntas abiertas — **resueltas (15-dic-2026)**
 
-| ID | Pregunta | Quién responde | Bloquea |
-|---|---|---|---|
-| DD-CAT-Q1 | ¿Quién llena `docs/04-datos/productos.csv` (o el formato) y en qué fecha? | Cliente | Seed real en producción |
-| DD-CAT-Q2 | ¿El precio se muestra en la Home en F2? Hoy `HOME-E2E-20` lo prohíbe; requiere DD y actualizar ese E2E. | Cliente + ATLAS | F2 |
-| DD-CAT-Q3 | ¿La galería del producto usará solo la librería `Media` (R2) o también las imágenes locales `/products/*.jpg`? | Cliente + `forge-infra` | F2 |
-| DD-CAT-Q4 | `brand` como texto: ¿cuándo se convierte en entidad `Brand` (F3)? | Comandante | F3 |
-| DD-CAT-Q5 | ¿Se permite reutilizar una imagen en varios productos (hoy `@@unique([mediaId, scope, slot])` lo impide)? | Cliente | F2/F3 |
-| DD-CAT-Q6 | ¿Borrado físico (F1) o lógico (`deletedAt`) para productos? | Comandante | F2/F3 |
-| DD-CAT-Q7 | ¿El slug se propone automáticamente o lo decide el operador? Propuesta: proponer y permitir edición solo en borrador. | Cliente | F1 (UI) |
-| DD-CAT-Q8 | `available=false` en la Home: ¿rótulo "Agotado" o "Consulta disponibilidad por WhatsApp"? El formato pide lo segundo. | Cliente + ATLAS | F2 |
-| DD-CAT-Q9 | ¿`MEDIA_ADMIN_ENABLED` compartido o un flag `PRODUCT_ADMIN_ENABLED` propio? | Comandante | F1 (documentado como deuda) |
+| ID | Decisión |
+|---|---|
+| DD-CAT-Q1 | La clienta llena el formato, pero la **alimentación se hace por el admin**; el seed/CSV queda **diferido y opcional** (no bloquea F1). |
+| DD-CAT-Q2 | El precio **no** se muestra en la Home (`HOME-E2E-20` intacto); solo en la ficha (F2). |
+| DD-CAT-Q3 | La galería usa **solo la librería `Media` (R2)**. |
+| DD-CAT-Q4 | `brand` como texto; se evalúa como entidad en F3. |
+| DD-CAT-Q5 | **No** se reutiliza una imagen en varios productos (`@@unique([mediaId, scope, slot])` se conserva). |
+| DD-CAT-Q6 | **Borrado lógico** (`deletedAt`), no físico. |
+| DD-CAT-Q7 | Slug **propuesto automático**, editable solo en borrador. |
+| DD-CAT-Q8 | Rótulo «Consulta disponibilidad por WhatsApp». |
+| DD-CAT-Q9 | Flag compartido `MEDIA_ADMIN_ENABLED`; deuda documentada. |
 
 ---
 
