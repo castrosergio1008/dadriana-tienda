@@ -693,17 +693,11 @@ test.describe('HOME-E2E-35 — composited pixel sampling @a11y', () => {
       await expect(page.locator('header')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
       await expect(page.locator(HERO)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
       await expect(page.locator('#hero-title')).toHaveCSS('color', 'rgb(18, 63, 51)');
-      // The eyebrow is the approved primary green; the body copy stays ink.
+      // The eyebrow is the approved primary green; the body copy was removed by
+      // client request, so the copy keeps exactly one paragraph.
       const paragraphs = await page.locator('.hero__copy p').all();
-      expect(paragraphs.length).toBeGreaterThanOrEqual(2);
+      expect(paragraphs.length).toBe(1);
       await expect(paragraphs[0]).toHaveCSS('color', 'rgb(27, 93, 74)');
-      // `text-ink/75` is emitted as color-mix(in oklab, ...) by Tailwind v4.
-      for (const paragraph of paragraphs.slice(1)) {
-        await expect(paragraph).toHaveCSS(
-          'color',
-          'oklab(0.333045 -0.0529173 0.00733024 / 0.75)',
-        );
-      }
 
       for (const slide of [1, 2, 3, 4]) {
         await goToSlide(page, slide);
@@ -1082,11 +1076,7 @@ test.describe('HOME-E2E-43 — copy and controls below the photograph @smoke @a1
         expect(layout.heroBackground).toBe('rgb(255, 255, 255)');
         expect(layout.titleColor).toBe('rgb(18, 63, 51)');
         expect(layout.firstParagraphColor).toBe('rgb(27, 93, 74)');
-        expect(layout.paragraphColors.length).toBeGreaterThanOrEqual(2);
-        // Body copy is `text-ink/75`, serialized as oklab by Chromium.
-        for (const color of layout.paragraphColors.slice(1)) {
-          expect(color).toBe('oklab(0.333045 -0.0529173 0.00733024 / 0.75)');
-        }
+        expect(layout.paragraphColors.length).toBeGreaterThanOrEqual(1);
         expect(layout.arrows).toHaveLength(2);
         for (const arrow of layout.arrows) {
           expect(arrow.label === PREV_LABEL || arrow.label === NEXT_LABEL).toBe(true);

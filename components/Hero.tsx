@@ -40,15 +40,6 @@ export function HeroCopy({ hero, tone = 'on-dark' }: HeroCopyProps) {
         >
           {hero.headline}
         </h1>
-        {hero.body ? (
-          <p
-            className={`mt-6 max-w-xl text-base leading-[1.75] md:text-lg ${
-              onLight ? 'text-ink/75' : 'text-white'
-            }`}
-          >
-            {hero.body}
-          </p>
-        ) : null}
       </div>
 
       <div className="flex shrink-0 flex-col items-start gap-5 md:items-end">
@@ -57,14 +48,6 @@ export function HeroCopy({ hero, tone = 'on-dark' }: HeroCopyProps) {
           className="inline-flex rounded-pill bg-primary px-8 py-3.5 text-sm font-semibold uppercase tracking-[0.08em] text-white shadow-soft transition-colors duration-200 hover:bg-primary-hover"
         >
           {hero.primaryCta.label}
-        </a>
-        <a
-          href="/tiendas"
-          className={`inline-flex items-center gap-2 text-sm font-medium underline decoration-accent/60 underline-offset-4 transition-colors duration-200 ${
-            onLight ? 'text-ink hover:text-primary' : 'text-white hover:text-accent-soft'
-          }`}
-        >
-          Conoce nuestras tiendas
         </a>
       </div>
     </div>

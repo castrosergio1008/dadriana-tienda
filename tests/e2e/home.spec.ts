@@ -115,13 +115,13 @@ test.describe('Home smoke (DB-free)', () => {
     expect(await page.locator('h2').count()).toBeGreaterThan(0);
   });
 
-  test('hero below the header keeps one H1, two CTAs and four local slides @smoke', async ({
+  test('hero below the header keeps one H1, one CTA and four local slides @smoke', async ({
     page,
   }) => {
     const hero = page.locator('section[aria-labelledby="hero-title"]');
     await expect(hero).toHaveCount(1);
     await expect(page.locator('h1')).toHaveCount(1);
-    await expect(hero.getByRole('link')).toHaveCount(2);
+    await expect(hero.getByRole('link')).toHaveCount(1);
     await expect(hero.locator('img')).toHaveCount(4);
 
     const sources = await hero.locator('img').evaluateAll((elements) =>
