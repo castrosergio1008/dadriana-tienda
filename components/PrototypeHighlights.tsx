@@ -53,7 +53,7 @@ export function PrototypeHighlights({ items = LOCAL_HIGHLIGHTS }: PrototypeHighl
       aria-labelledby="destacados-title"
       className="bg-surface py-1 md:py-3"
     >
-      <div className="mx-auto w-full max-w-[var(--content-max)] px-5 md:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-[1400px] px-5 md:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 id="destacados-title" className="text-3xl text-ink md:text-4xl">
             Los preferidos de nuestras clientas
