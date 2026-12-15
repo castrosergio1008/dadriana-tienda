@@ -27,7 +27,7 @@ Clarifications already closed with the client before this DD:
 
 ### 1.2 Current state (verified in the repo, not assumed)
 
-- `app/page.tsx` is `dynamic = 'force-dynamic'` and `revalidate = 0` (DD-HOME-19). Order: `SiteHeader → Hero → CategoryCards → EditorialBanner → SectionFrame(masVendidos) → SectionFrame(masReferenciados) → CommitmentCards → StoreCta → SiteFooter`.
+- `app/page.tsx` is `dynamic = 'force-dynamic'` and `revalidate = 0` (DD-HOME-19). Order: `SiteHeader → Hero → PrototypeHighlights → CategoryCards → EditorialBanner → SectionFrame(masVendidos) → SectionFrame(masReferenciados) → CommitmentCards → StoreCta → SiteFooter` (amended by DD-HOME-20.10).
 - `CuratedCarousel` renders `role="region"`, an H2, a focusable `<ul tabIndex={0} class="snap-x snap-mandatory …">`, `li.snap-start`, and no JS/autoplay. Both curated sections disappear when `app_config.selections` is empty (`SectionFrame`).
 - `ProductCard` uses `next/image` only for local paths starting with `/`, shows brand, name, optional `priceLabel`, optional "Agotado" state, and a link labelled `Ver producto`.
 - `lib/home-content.ts` owns `ProductCardData` and `parseImage` (local-path allowlist: no `..`, `%`, `?`, `#`, `//`, backslash or HTTPS).
@@ -86,14 +86,14 @@ The client wants product imagery visible on the Home **today**, but the curated 
 
 ### 4.1 Placement (decided)
 
-Insert the new section **after `EditorialBanner` and before the two `SectionFrame`-wrapped curated carousels**.
+Insert the new section **immediately after the Hero (before `CategoryCards`)**, as the first block of `<main>` (amended by DD-HOME-20.10).
 
 ```mermaid
 flowchart TD
-  A[Hero S2 — H1, LCP-critical] --> B[CategoryCards S3]
+  A[Hero S2 — H1, LCP-critical] --> P[PrototypeHighlights S2b — always visible]
+  P --> B[CategoryCards S3]
   B --> C[EditorialBanner S4]
-  C --> D[NEW PrototypeHighlights S4b — always visible]
-  D --> E[SectionFrame: Más vendidos S5]
+  C --> E[SectionFrame: Más vendidos S5]
   E --> F[SectionFrame: Más referenciados S6]
   F --> G[CommitmentCards S7]
   G --> H[StoreCta S8]
@@ -128,7 +128,7 @@ Why this wins over reusing `app_config.selections`:
 - Fields absent from the client-approved content (`price`, `oldPrice`, `rating`, `reviews`, `stock`, `badge`, descriptions, INVIMA) are **not transcribed at all**, so invented copy cannot leak into the UI.
 - The provenance is auditable in one file and enforceable by a unit test that checks every literal against `prototipo/app.js`.
 
-Duplicate-copy guard: the implementation must not restate marketing copy. The only new visible strings are the section title `Productos destacados` (editorial label, not a ranking or efficacy claim), the navigation labels defined in §4.4, and the card link label defined in §4.5. All product names/brands come from the constant. No string from the external reference site is reused.
+Duplicate-copy guard: the implementation must not restate marketing copy. The only new visible strings are the section title `Los preferidos de nuestras clientas` (client-approved copy, DD-HOME-20.10), the navigation labels defined in §4.4, and the card link label defined in §4.5. All product names/brands come from the constant. No string from the external reference site is reused.
 
 ### 4.3 Selected products and assets (decided)
 
@@ -244,7 +244,7 @@ export type ProductCardDisplay = Pick<ProductCardData, 'slug' | 'name'> &
 | R-20-01 | Fragment anchor scrolls the whole page under the sticky header or leaves the target off-screen | `scroll-mt-28` on `li`; E2E measures target visibility at 375/768/1440 | `forge-frontend` + `forge-qualis` |
 | R-20-02 | Existing HOME-E2E-07 breaks because of a second "Ver producto" link | New `linkLabel="Ver ficha de …"` avoids the substring; run the full smoke suite before review | `forge-frontend` |
 | R-20-03 | Focus ring clipped by `overflow-x-auto` | `px-1` on the `<ul>` + `rounded-card` on `li`; computed-style and geometry assertions in HOME-E2E-21 | `forge-frontend` + `forge-qualis` |
-| R-20-04 | Product names read as claims/ranking | Names/brands verbatim from prototype; no `Más vendidos`/`Recomendados`; `Productos destacados` is an editorial label; HOME-E2E-17 + copy review | `forge-architect` + Comandante |
+| R-20-04 | Product names read as claims/ranking | Names/brands verbatim from prototype; no `Más vendidos`/`Recomendados`; `Los preferidos de nuestras clientas` is client-approved copy (DD-HOME-20.10); HOME-E2E-17 + copy review | `forge-architect` + Comandante |
 | R-20-05 | Image becomes LCP or causes CLS | `loading=lazy` default, no `priority`, square box reserved by `aspect-square`, `sizes` unchanged; HOME-E2E-25 | `forge-frontend` + `forge-qualis` |
 | R-20-06 | Accidental contamination with external-site assets/JS | Only inspiration; no `http` URLs; existing E2E already forbids external `script`/`link`; reviewer diff check | `forge-reviewer` |
 | R-20-07 | User expects a real PDP behind the link | Links land on the approved honest stub; HOME-E2E-11 unchanged; no PDP work in this DD | Comandante |
@@ -265,7 +265,7 @@ export type ProductCardDisplay = Pick<ProductCardData, 'slug' | 'name'> &
 
 | ID | New test |
 |---|---|
-| HOME-E2E-20 | Always visible with empty `app_config`; region `Productos destacados` has exactly 6 `h3` names in the §4.3 order; 6 links to the exact `/productos/<slug>` paths; 0 price strings, 0 `%`, 0 `Agotado`, 0 rating/badge text; DOM order `EditorialBanner < new region < Más vendidos`. |
+| HOME-E2E-20 | Always visible with empty `app_config`; region `Los preferidos de nuestras clientas` has exactly 6 `h3` names in the §4.3 order; 6 links to the exact `/productos/<slug>` paths; 0 price strings, 0 `%`, 0 `Agotado`, 0 rating/badge text; DOM order `new region < EditorialBanner < Más vendidos`. |
 | HOME-E2E-21 | At 375/768/1440: left/number/right anchors move focus to `li#destacado-i` and change the row's `scrollLeft` as expected; target is inside the visible row area; document has no horizontal overflow; focused `li` has 2 px ink outline with 2 px offset. |
 | HOME-E2E-22 | `<ul tabIndex=0>` focusable; repeated `ArrowRight` scrolls it without scripted `scrollLeft`; no autoplay/`aria-roledescription="carousel"`/interval; no new client-side state marker. |
 | HOME-E2E-23 | `reducedMotion: 'reduce'`: `scroll-behavior: auto`, `transitionDuration: 0s`, `animationName: none` on nav controls and cards; anchor jump remains instant and functional. |
@@ -325,7 +325,7 @@ CI: `typecheck`, `lint`, `test`, `test:e2e`, `test:e2e:dynamic`, `check:bundle`.
 
 | ID | Decisión | Justificación | Sección |
 |---|---|---|---|
-| DD-HOME-20.1 | Insert after `EditorialBanner`, before curated carousels; no `SectionFrame` | Editorial rhythm + always-visible requirement | §4.1 |
+| DD-HOME-20.1 | Insert immediately after the Hero (before `CategoryCards`); no `SectionFrame` | Editorial rhythm + always-visible requirement; superseded by DD-HOME-20.10 | §4.1 |
 | DD-HOME-20.2 | `lib/prototype-highlights.ts` typed constant; no prototype import, no new `app_config` key | DB independence, provenance, reversibility | §4.2 |
 | DD-HOME-20.3 | Six fixed products/assets listed in §4.3; byte-for-byte copies | Factual content, local optimized images | §4.3 |
 | DD-HOME-20.4 | Anchor strip: arrows to first/last + numbered anchors; no JS state | DD-HOME-12 §7; honest labels | §4.4 |
@@ -334,6 +334,7 @@ CI: `typecheck`, `lint`, `test`, `test:e2e`, `test:e2e:dynamic`, `check:bundle`.
 | DD-HOME-20.7 | No commit/push/deploy; rollback < 2 min; A2 and F5 untouched | Hard client/process constraint | §8 |
 | DD-HOME-20.8 | Commander-authorized amendment (26-nov-2026): HOME-E2E-17 excludes inline `style` attributes; copy percentage ban stays in force | `next/image fill` emits `width:100%` CSS, not user-facing copy | §7.3 |
 | DD-HOME-20.9 | Commander-authorized amendment (26-nov-2026): tag HOME-E2E-20/-25 as `@smoke` and -24 as `@a11y`; tighten the first-card return assertion against the measured last position | PR smoke/a11y gates must exercise the new row; QA finding, no UI change | §7.2 |
+| DD-HOME-20.10 | Commander-authorized amendment (14-dic-2026): move the row to just below the Hero (first block of `<main>`) and retitle it `Los preferidos de nuestras clientas` | Client request; supersedes DD-HOME-20.1 placement and the `Productos destacados` title | §4.1, §4.3 |
 
 ## 11. Preguntas abiertas
 

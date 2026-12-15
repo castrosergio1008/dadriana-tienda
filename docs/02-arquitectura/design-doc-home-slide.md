@@ -47,7 +47,7 @@ Esto **reabre y revoca DD-HOME-03** y actualiza Q-HOME-05. El presupuesto se man
 
 | Hecho | Evidencia |
 |---|---|
-| `app/page.tsx` renderiza `<SiteHeader>` **fuera** de `<main>` y `<Hero>` dentro; orden: Hero → CategoryCards → EditorialBanner → PrototypeHighlights → dos `SectionFrame` → CommitmentCards → StoreCta | `app/page.tsx:23-60` |
+| `app/page.tsx` renderiza `<SiteHeader>` **fuera** de `<main>` y `<Hero>` dentro; orden: Hero → PrototypeHighlights → CategoryCards → EditorialBanner → dos `SectionFrame` → CommitmentCards → StoreCta (DD-HOME-20.10) | `app/page.tsx:23-60` |
 | `Hero` es RSC sin imagen, con `<section aria-labelledby="hero-title">`, un único `h1#hero-title` y un CTA «Explorar piel» → `/piel` | `components/Hero.tsx:9-38` |
 | `SiteHeader` es RSC con `data-surface="light"`, `bg-white`, `border-b-2 border-primary`, logo con `priority`, buscador `GET` y `<details>` nativo | `components/SiteHeader.tsx:10-100` (DD-HOME-21) |
 | Fuentes actuales: `Inter` + `Playfair_Display` en `app/layout.tsx`; `body`, `h1/h2`, `h3` las consumen en `app/globals.css` | `app/layout.tsx:2-17,53`; `app/globals.css:29,35,45` |
@@ -411,8 +411,8 @@ Responsable de la estrategia: `forge-qualis`. Quien construye, prueba. `@smoke` 
 | `tests/e2e/home-brand.spec.ts:38` — `header img` count | Sigue siendo 1 con `overlay` | Mantener `toHaveCount(1)`; añadir la comprobación de que el logo no es `fetchpriority="high"` bajo overlay |
 | `tests/e2e/home-brand.spec.ts:47-57` — placa de contraste del logo | Hoy mira solo clases (`bg-surface`, `rounded-full`); sobre foto transparente eso da falso verde | Mantener el count y sustituir la aserción de clase por contraste real del píxel bajo el logo, integrado en HOME-E2E-35 para los tres slides |
 | `tests/e2e/home-brand.spec.ts:72-80` — overflow 375 px | Pasa hoy; el track absoluto y la fila de controles pueden introducir `scrollWidth > innerWidth` | Mantener la aserción y repetirla tras avanzar cada slide dentro de HOME-E2E-34 |
-| `tests/e2e/home-highlights.spec.ts:93-117` — orden de secciones en DOM | Consulta `main section`; el stage añade un wrapper | **Verificar, no asumir «sin cambio»**: ejecutar la aserción y confirmar que `editorial < highlights < storeCta` sigue valiendo con `<main>` dentro del stage; adaptar el selector sin relajar el orden |
-| `tests/e2e/home-highlights.spec.ts:121-127` | Lee `app/page.tsx` y compara índices de `<EditorialBanner />`, `<PrototypeHighlights />` y `<SectionFrame` | Revisar: los literales deben conservar el mismo orden aunque estén dentro de `children`; si el wrapper cambia la posición, adaptar **sin relajar** la aserción |
+| `tests/e2e/home-highlights.spec.ts:93-117` — orden de secciones en DOM | Consulta `main section`; el stage añade un wrapper | **Verificar, no asumir «sin cambio»**: ejecutar la aserción y confirmar que `highlights < editorial < storeCta` sigue valiendo con `<main>` dentro del stage; adaptar el selector sin relajar el orden (DD-HOME-20.10) |
+| `tests/e2e/home-highlights.spec.ts:123-130` | Lee `app/page.tsx` y compara índices de `<PrototypeHighlights`, `<EditorialBanner` y `<SectionFrame` | El orden es `highlights < EditorialBanner < SectionFrame` (DD-HOME-20.10); adaptar **sin relajar** la aserción |
 | `tests/e2e/home-highlights.spec.ts:286-322` — axe 375/768/1440 | Corre por tags WCAG | Añadir la misma segunda pasada `runOnly` de `aria-hidden-focus`/`button-name`/`aria-allowed-attr` que en `home.spec.ts` |
 | `tests/e2e/home-highlights.spec.ts:324-345` — HOME-E2E-24 | Un H1, H2→H3 sin saltos, nombres de `nav` únicos | Sin cambio esperado; ejecutar en release |
 | `tests/e2e/home-highlights.spec.ts:347-394` — HOME-E2E-25 | Busca `img[fetchpriority="high"]` **dentro de la región de productos** | Sin cambio: el `priority` del slide está fuera de esa región; verificar con HOME-E2E-36 |

@@ -10,8 +10,8 @@ const axeSource = readFileSync(
 const REGION_NAME = 'Los preferidos de nuestras clientas';
 const NAV_NAME = 'Navegación de productos destacados';
 
-// Approved facts from DD-HOME-20 §4.3; the tests assert the browser output,
-// never feed these strings into the application.
+// Approved facts from DD-HOME-20 §4.3 and amendment DD-HOME-20.10; the tests
+// assert the browser output, never feed these strings into the application.
 const HIGHLIGHTS = [
   {
     slug: 'shampoo-purificante',
