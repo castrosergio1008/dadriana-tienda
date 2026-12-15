@@ -2,6 +2,7 @@ import Image from 'next/image';
 import type { HomeContent } from '@/lib/home-content';
 import type { HomeMediaLogo } from '@/lib/home-media';
 import { HeaderSearch } from './HeaderSearch';
+import { HeaderShell } from './HeaderShell';
 import { WhatsAppCta } from './WhatsAppCta';
 
 type SiteHeaderProps = {
@@ -27,10 +28,7 @@ function BrandMark({ logo }: { logo: HomeMediaLogo }) {
 
 export function SiteHeader({ navigation, whatsappUrl, logo }: SiteHeaderProps) {
   return (
-    <header
-      data-surface="light"
-      className="fixed inset-x-0 top-[var(--promo-bar-h)] z-50 border-b border-surface-alt bg-white text-ink"
-    >
+    <HeaderShell>
       <div className="relative mx-auto flex w-full max-w-[var(--content-max)] items-center gap-3 px-5 py-3 md:px-6 lg:px-8">
         <a
           href="/"
@@ -99,6 +97,6 @@ export function SiteHeader({ navigation, whatsappUrl, logo }: SiteHeaderProps) {
           </span>
         </div>
       </div>
-    </header>
+    </HeaderShell>
   );
 }

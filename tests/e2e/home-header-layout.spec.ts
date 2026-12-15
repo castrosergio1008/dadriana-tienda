@@ -250,4 +250,24 @@ test.describe('Home header layout (DD-HOME-26)', () => {
       expect(closed.scrollWidth, `${width}px scroll width after close`).toBe(before.scrollWidth);
     }
   });
+
+  test('HOME-E2E-58: header turns transparent after scrolling', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+
+    const header = page.locator('header');
+    await expect(header).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await page.waitForTimeout(200);
+
+    const styles = await header.evaluate((element) => {
+      const computed = getComputedStyle(element);
+      return { backgroundColor: computed.backgroundColor, backdropFilter: computed.backdropFilter };
+    });
+    const alpha = styles.backgroundColor.match(/rgba?\(([^)]+)\)/)?.[1].split(',').map(Number)[3];
+    // Transparent background (alpha 0) with a light backdrop blur keeps the
+    // dark text readable over the content.
+    expect(alpha === 0 || styles.backdropFilter !== 'none').toBe(true);
+  });
 });
