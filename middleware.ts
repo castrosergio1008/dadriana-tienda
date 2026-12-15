@@ -40,6 +40,8 @@ export const config = {
     '/api/v1/media/:path*',
     '/api/v1/home',
     '/api/v1/home/:path*',
+    '/api/v1/products',
+    '/api/v1/products/:path*',
     '/api/v1/admin',
     '/api/v1/admin/:path*',
   ],

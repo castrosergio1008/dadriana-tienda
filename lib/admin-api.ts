@@ -48,6 +48,48 @@ export type HomeAssignmentsResponse = {
   assignments: HomeAssignment[];
 };
 
+// --- DD-CAT-01 product catalog contract -------------------------------------
+
+/** One ordered product gallery image. Never exposes `storageKey`. */
+export type GalleryItemDto = {
+  mediaId: string;
+  url: string;
+  position: number;
+  alt: string | null;
+  mimeType: string;
+  width: number;
+  height: number;
+  bytes: number;
+};
+
+export type ProductDto = {
+  id: string;
+  slug: string;
+  name: string;
+  brand: string;
+  shortDescription: string | null;
+  description: string | null;
+  howToUse: string | null;
+  ingredients: string | null;
+  priceLabel: string | null;
+  available: boolean;
+  published: boolean;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  gallery: GalleryItemDto[];
+  createdAt: string; // ISO
+  updatedAt: string; // ISO
+};
+
+export type ProductListResponse = {
+  items: ProductDto[];
+  nextCursor: string | null;
+};
+
+export type ProductGalleryResponse = {
+  gallery: GalleryItemDto[];
+};
+
 export type ApiOk<T> = { ok: true; data: T };
 export type ApiErr = {
   ok: false;
@@ -101,6 +143,13 @@ export const ADMIN_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   INVALID_ALT: 'El texto alternativo no es válido.',
   INVALID_MEDIA_ID: 'El identificador del medio no es válido.',
   INVALID_ASSIGNMENTS: 'Las asignaciones no son válidas.',
+  INVALID_PRODUCT: 'Los datos del producto no son válidos.',
+  INVALID_SLUG: 'El slug no es válido.',
+  SLUG_CONFLICT: 'Ya existe un producto con ese slug.',
+  SLUG_IMMUTABLE: 'El slug de un producto publicado no puede cambiar.',
+  PRODUCT_NOT_FOUND: 'No se encontró el producto solicitado.',
+  PRODUCT_PUBLISHED: 'Solo se puede eliminar un producto en borrador.',
+  INVALID_GALLERY: 'La galería no es válida.',
   INTERNAL: 'Ocurrió un error interno. Inténtalo de nuevo.',
 };
 

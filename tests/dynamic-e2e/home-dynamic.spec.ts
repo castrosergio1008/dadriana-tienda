@@ -61,6 +61,51 @@ const ENSURE_APP_CONFIG_TABLE = `
   )
 `;
 
+// DD-CAT-01: the Home resolves curated slugs against `products`, so the
+// synthetic catalog rows must exist even when the suite runs without
+// `prisma migrate deploy`.
+const ENSURE_PRODUCTS_TABLE = `
+  CREATE TABLE IF NOT EXISTS "products" (
+    "id" UUID NOT NULL,
+    "slug" VARCHAR(180) NOT NULL,
+    "name" VARCHAR(200) NOT NULL,
+    "brand" VARCHAR(120) NOT NULL,
+    "shortDescription" VARCHAR(400),
+    "description" TEXT,
+    "howToUse" TEXT,
+    "ingredients" TEXT,
+    "priceLabel" VARCHAR(60),
+    "available" BOOLEAN NOT NULL DEFAULT true,
+    "published" BOOLEAN NOT NULL DEFAULT false,
+    "seoTitle" VARCHAR(200),
+    "seoDescription" VARCHAR(400),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "deletedAt" TIMESTAMP(3),
+    CONSTRAINT "products_pkey" PRIMARY KEY ("id")
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS "products_slug_key" ON "products"("slug");
+  CREATE INDEX IF NOT EXISTS "products_published_available_idx"
+    ON "products"("published", "available");
+`;
+
+const PRODUCT_FIXTURES = [
+  {
+    id: 'aaaaaaaa-0000-4000-8000-000000000001',
+    slug: SERUM.slug,
+    name: SERUM.name,
+    brand: "D'Adriana",
+    available: true,
+  },
+  {
+    id: 'aaaaaaaa-0000-4000-8000-000000000002',
+    slug: CREMA.slug,
+    name: CREMA.name,
+    brand: "D'Adriana",
+    available: false,
+  },
+] as const;
+
 type LocalStore = {
   snapshot(): Promise<ConfigSnapshot>;
   seed(values: ConfigValues): Promise<void>;
@@ -98,13 +143,44 @@ async function audited<T>(label: string, operation: () => Promise<T>): Promise<T
   }
 }
 
+function sqlStatements(sql: string): string[] {
+  return sql
+    .split(';')
+    .map((statement) => statement.trim())
+    .filter((statement) => statement.length > 0);
+}
+
 test.beforeAll(async () => {
   // Fail closed before a client exists: a missing or non-local DATABASE_URL
   // cannot connect to, or write into, a real deployment database.
   assertLocalDatabaseUrl(process.env.DATABASE_URL);
   const prisma = new PrismaClient();
   try {
-    await audited('table setup', () => prisma.$executeRawUnsafe(ENSURE_APP_CONFIG_TABLE));
+    await audited('table setup', async () => {
+      for (const statement of [
+        ...sqlStatements(ENSURE_APP_CONFIG_TABLE),
+        ...sqlStatements(ENSURE_PRODUCTS_TABLE),
+      ]) {
+        await prisma.$executeRawUnsafe(statement);
+      }
+    });
+    await audited('product fixtures', () =>
+      prisma.$transaction(async (tx) => {
+        for (const fixture of PRODUCT_FIXTURES) {
+          await tx.product.upsert({
+            where: { slug: fixture.slug },
+            create: { ...fixture, published: true },
+            update: {
+              name: fixture.name,
+              brand: fixture.brand,
+              available: fixture.available,
+              published: true,
+              deletedAt: null,
+            },
+          });
+        }
+      }),
+    );
   } catch (error) {
     await prisma.$disconnect();
     throw error;

@@ -23,6 +23,7 @@ export const ADMIN_LOGIN_PATH = '/admin/login';
 export const PROTECTED_API_PREFIXES = [
   '/api/v1/media',
   '/api/v1/home',
+  '/api/v1/products',
   '/api/v1/admin',
 ] as const;
 

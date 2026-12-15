@@ -94,6 +94,23 @@ describe('apiErrorMessage', () => {
     );
   });
 
+  it('translates the DD-CAT-01 product error codes to Spanish', () => {
+    for (const code of [
+      'INVALID_PRODUCT',
+      'INVALID_SLUG',
+      'SLUG_CONFLICT',
+      'SLUG_IMMUTABLE',
+      'PRODUCT_NOT_FOUND',
+      'PRODUCT_PUBLISHED',
+      'INVALID_GALLERY',
+    ]) {
+      expect(ADMIN_ERROR_MESSAGES[code]).toEqual(expect.any(String));
+      expect(
+        apiErrorMessage({ ok: false, error: { code, message: 'x' } }, 'Fallback'),
+      ).toBe(ADMIN_ERROR_MESSAGES[code]);
+    }
+  });
+
   it('falls back for an unknown code or a non-envelope payload', () => {
     expect(
       apiErrorMessage({ ok: false, error: { code: 'NOPE', message: 'x' } }, 'Fallback'),

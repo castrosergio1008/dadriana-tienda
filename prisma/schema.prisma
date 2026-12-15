@@ -21,14 +21,15 @@ model AppConfig {
 // Added as a pure expansion: no column, default or constraint of `app_config`
 // changes. Every model below is new and maps to a new table.
 
-/// Scope of an assignment. `PRODUCT` is reserved for the future catalog
-/// (`ProductMedia`); no consumer exists today (DD-MEDIA-01 section 4.2.1).
+/// Scope of an assignment. `PRODUCT` feeds the product gallery
+/// (`slot=PRODUCT_GALLERY`, DD-CAT-01 section 4.2.2).
 enum MediaScope {
   HOME
   PRODUCT
 }
 
-/// Logical Home slot a media item can occupy.
+/// Logical slot a media item can occupy. `PRODUCT_GALLERY` is ordered per
+/// product (`refKey` is the product slug).
 enum MediaSlot {
   HERO_DESKTOP
   HERO_MOBILE
@@ -36,6 +37,7 @@ enum MediaSlot {
   OG_IMAGE
   EDITORIAL_BANNER
   HIGHLIGHT
+  PRODUCT_GALLERY
 }
 
 /// Canonical media library. `url` is a materialized view of
@@ -61,13 +63,13 @@ model Media {
   @@map("media")
 }
 
-/// Links a media item to a Home slot (or, in the future, a product).
+/// Links a media item to a Home slot or to a product gallery.
 model MediaAssignment {
   id        String     @id @default(uuid()) @db.Uuid
   mediaId   String     @db.Uuid
   scope     MediaScope @default(HOME)
   slot      MediaSlot
-  refKey    String?    @db.VarChar(200) // highlight slug or banner key
+  refKey    String?    @db.VarChar(200) // highlight slug, banner key or product slug
   position  Int        @default(0)
   alt       String?    @db.VarChar(255) // overrides Media.alt
   createdAt DateTime   @default(now())
@@ -75,13 +77,54 @@ model MediaAssignment {
 
   media Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
 
-  @@unique([scope, slot, position]) // one image per position
+  // DD-CAT-01: uniqueness depends on refKey so every PRODUCT_GALLERY can have
+  // its own positions 1..N (`refKey` is the product slug). The previous global
+  // `@@unique([scope, slot, position])` would forbid two products sharing
+  // `position=1`.
+  @@unique([scope, slot, refKey, position])
   // Already indexes `mediaId`; a redundant @@index([mediaId]) is deliberately
   // omitted (Rev N6).
   @@unique([mediaId, scope, slot])
   @@index([slot, position])
   @@map("media_assignments")
 }
+
+/// DD-CAT-01 section 4.2.1: administrable product catalog. `brand` and
+/// `priceLabel` are text in F1; structured prices, variants and inventory are
+/// explicitly out of scope.
+model Product {
+  id               String    @id @default(uuid()) @db.Uuid
+  slug             String    @unique @db.VarChar(180)
+  name             String    @db.VarChar(200)
+  brand            String    @db.VarChar(120)
+  shortDescription String?   @db.VarChar(400)
+  description      String?   @db.Text
+  howToUse         String?   @db.Text
+  ingredients      String?   @db.Text
+  priceLabel       String?   @db.VarChar(60)
+  available        Boolean   @default(true)
+  published        Boolean   @default(false)
+  seoTitle         String?   @db.VarChar(200)
+  seoDescription   String?   @db.VarChar(400)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  // Logical delete (DD-CAT-Q6): list/detail filter this column to null.
+  deletedAt        DateTime?
+
+  @@index([published, available])
+  @@map("products")
+}
+
+// Note (DD-CAT-01 section 4.2.2): the Home assignment rule "one image per
+// (slot, position)" is enforced by a PARTIAL unique index that Prisma cannot
+// declare with attributes:
+//
+//   CREATE UNIQUE INDEX "media_assignments_scope_slot_position_home_key"
+//     ON "media_assignments"("scope", "slot", "position")
+//     WHERE "scope" = 'HOME';
+//
+// It is created in migration `20261215000000_add_product_catalog` and recreated
+// by its `down.sql`.
 
 /// Server-side session registry. Logout and secret rotation revoke rows here;
 /// the signed cookie alone is never trusted (SEC-004).

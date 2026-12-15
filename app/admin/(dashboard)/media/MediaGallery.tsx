@@ -13,11 +13,11 @@ import {
   type MediaItem,
   type MediaListResponse,
 } from '@/lib/admin-api';
-import { MEDIA_SLOTS } from '@/lib/media-content';
+import { HOME_SLOTS } from '@/lib/media-content';
 
 const PAGE_LIMIT = 50;
 
-type SlotFilter = 'ALL' | (typeof MEDIA_SLOTS)[number];
+type SlotFilter = 'ALL' | (typeof HOME_SLOTS)[number];
 
 export function MediaGallery() {
   const [items, setItems] = useState<MediaItem[]>([]);
@@ -286,7 +286,7 @@ export function MediaGallery() {
             className="rounded-small border border-surface-alt bg-white px-3 py-2 text-ink"
           >
             <option value="ALL">Todos</option>
-            {MEDIA_SLOTS.map((slot) => (
+            {HOME_SLOTS.map((slot) => (
               <option key={slot} value={slot}>
                 {slot}
               </option>

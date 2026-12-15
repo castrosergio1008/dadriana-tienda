@@ -22,6 +22,7 @@ import {
   isSlotUniqueViolation,
   isUniqueViolation,
   isIdempotencyUniqueViolation,
+  isSlugUniqueViolation,
   mapMediaValidationError,
   mapStorageError,
   parseOptionalFormPosition,
@@ -242,6 +243,21 @@ describe('unique violation detection', () => {
         meta: { target: ['mediaId', 'scope', 'slot'] },
       }),
     ).toBe(true);
+    // DD-CAT-01: the per-product gallery uniqueness (refKey = product slug).
+    expect(
+      isSlotUniqueViolation({
+        code: 'P2002',
+        message:
+          'Unique constraint failed on the fields: (`scope`, `slot`, `refKey`, `position`)',
+        meta: { target: ['scope', 'slot', 'refKey', 'position'] },
+      }),
+    ).toBe(true);
+    expect(
+      isSlotUniqueViolation({
+        code: 'P2002',
+        meta: { target: 'media_assignments_scope_slot_refKey_position_key' },
+      }),
+    ).toBe(true);
     expect(
       isSlotUniqueViolation({
         code: 'P2002',
@@ -259,6 +275,29 @@ describe('unique violation detection', () => {
     expect(isIdempotencyUniqueViolation({ code: 'P2002', meta: { target: ['scope'] } })).toBe(
       false,
     );
+  });
+
+  it('recognizes the product slug unique constraint', () => {
+    expect(
+      isSlugUniqueViolation({
+        code: 'P2002',
+        message: 'Unique constraint failed on the fields: (`slug`)',
+        meta: { target: ['slug'] },
+      }),
+    ).toBe(true);
+    expect(
+      isSlugUniqueViolation({
+        code: 'P2002',
+        meta: { target: 'products_slug_key' },
+      }),
+    ).toBe(true);
+    expect(
+      isSlugUniqueViolation({
+        code: 'P2002',
+        meta: { target: ['scope', 'slot', 'refKey', 'position'] },
+      }),
+    ).toBe(false);
+    expect(isSlugUniqueViolation({ code: 'P2025' })).toBe(false);
   });
 
   it('recognizes foreign-key violations (P2003)', () => {

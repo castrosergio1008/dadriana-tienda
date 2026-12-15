@@ -139,8 +139,8 @@ describe('backfill-home-media (integration)', () => {
       (asset) => asset.slot === 'HERO_DESKTOP' && asset.position === 1,
     )!;
     const heroMediaId = backfillMediaId(heroAsset);
-    const assignment = await prisma.mediaAssignment.findUnique({
-      where: { scope_slot_position: { scope: 'HOME', slot: 'HERO_DESKTOP', position: 1 } },
+    const assignment = await prisma.mediaAssignment.findFirst({
+      where: { scope: 'HOME', slot: 'HERO_DESKTOP', position: 1 },
     });
     expect(assignment).not.toBeNull();
 
@@ -189,8 +189,11 @@ describe('backfill-home-media (integration)', () => {
         checksum: 'a'.repeat(64),
       },
     });
+    const reassigned = await prisma.mediaAssignment.findFirst({
+      where: { scope: 'HOME', slot: 'HERO_DESKTOP', position: 1 },
+    });
     await prisma.mediaAssignment.update({
-      where: { scope_slot_position: { scope: 'HOME', slot: 'HERO_DESKTOP', position: 1 } },
+      where: { id: reassigned!.id },
       data: { mediaId: other.id },
     });
 
@@ -204,8 +207,8 @@ describe('backfill-home-media (integration)', () => {
     expect(report.failed).toBe(1);
     expect(report.failures[0]?.code).toBe('BACKFILL_CONFLICT');
 
-    const assignment = await prisma.mediaAssignment.findUnique({
-      where: { scope_slot_position: { scope: 'HOME', slot: 'HERO_DESKTOP', position: 1 } },
+    const assignment = await prisma.mediaAssignment.findFirst({
+      where: { scope: 'HOME', slot: 'HERO_DESKTOP', position: 1 },
     });
     expect(assignment?.mediaId).toBe(other.id);
     // The deterministic object is still referenced by its own media row.

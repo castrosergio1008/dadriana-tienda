@@ -42,6 +42,13 @@ export type ApiErrorCode =
   | 'INVALID_ALT'
   | 'INVALID_MEDIA_ID'
   | 'INVALID_ASSIGNMENTS'
+  | 'INVALID_PRODUCT'
+  | 'INVALID_SLUG'
+  | 'SLUG_CONFLICT'
+  | 'SLUG_IMMUTABLE'
+  | 'PRODUCT_NOT_FOUND'
+  | 'PRODUCT_PUBLISHED'
+  | 'INVALID_GALLERY'
   | 'INTERNAL';
 
 export type ErrorEnvelope = {

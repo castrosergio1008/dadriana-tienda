@@ -64,6 +64,49 @@ async function restoreValidConfig(): Promise<void> {
   }
 }
 
+// DD-CAT-01: the Home resolves curated slugs against `products`, so the fixture
+// catalog must contain the same synthetic slugs as `app_config.selections`.
+type ProductFixture = {
+  slug: string;
+  name: string;
+  brand: string;
+  available: boolean;
+  published: boolean;
+};
+
+const PRODUCT_FIXTURES: readonly ProductFixture[] = [
+  {
+    slug: 'fixture-serum-qa',
+    name: 'Sérum sintético QA',
+    brand: "D'Adriana",
+    available: true,
+    published: true,
+  },
+  {
+    slug: 'fixture-crema-qa',
+    name: 'Crema sintética QA',
+    brand: "D'Adriana",
+    available: false,
+    published: true,
+  },
+];
+
+async function restoreProductFixtures(): Promise<void> {
+  for (const fixture of PRODUCT_FIXTURES) {
+    await getPrisma().product.upsert({
+      where: { slug: fixture.slug },
+      create: fixture,
+      update: {
+        name: fixture.name,
+        brand: fixture.brand,
+        available: fixture.available,
+        published: fixture.published,
+        deletedAt: null,
+      },
+    });
+  }
+}
+
 beforeAll(async () => {
   // No client and no connection until the URL is proven local. The guard also
   // covers a missing/invalid URL and rejects host/hostaddr query overrides.
@@ -75,6 +118,7 @@ beforeAll(async () => {
 // Reset before every case so the suite does not depend on execution order.
 beforeEach(async () => {
   await restoreValidConfig();
+  await restoreProductFixtures();
 });
 
 afterAll(async () => {
@@ -85,6 +129,7 @@ afterAll(async () => {
   }
   try {
     await restoreValidConfig();
+    await restoreProductFixtures();
   } finally {
     await prisma.$disconnect();
   }
@@ -104,6 +149,7 @@ describe('loadHomeContent against app_config', () => {
       {
         slug: 'fixture-serum-qa',
         name: 'Sérum sintético QA',
+        brand: "D'Adriana",
         availability: 'available',
       },
     ]);
@@ -111,6 +157,7 @@ describe('loadHomeContent against app_config', () => {
       {
         slug: 'fixture-crema-qa',
         name: 'Crema sintética QA',
+        brand: "D'Adriana",
         availability: 'out_of_stock',
       },
     ]);
@@ -128,5 +175,33 @@ describe('loadHomeContent against app_config', () => {
     ]);
     // Unrelated keys keep loading normally from the same database read.
     expect(content.selections.masVendidos).toHaveLength(1);
+  });
+
+  it('omits unpublished products and orphan slugs from the resolved selections', async () => {
+    await getPrisma().product.update({
+      where: { slug: 'fixture-serum-qa' },
+      data: { published: false },
+    });
+    await upsertConfig('selections', {
+      mas_vendidos: [
+        { slug: 'fixture-serum-qa', name: 'Sérum sintético QA', availability: 'available' },
+        { slug: 'fixture-crema-qa', name: 'Crema sintética QA', availability: 'out_of_stock' },
+        { slug: 'orphan-qa', name: 'Huérfano QA', availability: 'available' },
+      ],
+      mas_referenciados: [],
+    });
+
+    const content = await loadHomeContent();
+
+    // Only the published product survives; name/brand come from `products`.
+    expect(content.selections.masVendidos).toEqual([
+      {
+        slug: 'fixture-crema-qa',
+        name: 'Crema sintética QA',
+        brand: "D'Adriana",
+        availability: 'out_of_stock',
+      },
+    ]);
+    expect(JSON.stringify(content.selections)).not.toContain('priceLabel');
   });
 });

@@ -6,7 +6,8 @@
 
 import { PROTOTYPE_HIGHLIGHTS } from './prototype-highlights';
 
-export const MEDIA_SLOTS = [
+/** The six Home slots exposed by the media admin UI. */
+export const HOME_SLOTS = [
   'HERO_DESKTOP',
   'HERO_MOBILE',
   'LOGO',
@@ -15,9 +16,19 @@ export const MEDIA_SLOTS = [
   'HIGHLIGHT',
 ] as const;
 
-export type MediaSlotValue = (typeof MEDIA_SLOTS)[number];
+/** Slots owned by the product catalog (DD-CAT-01 section 4.2.2). */
+export const PRODUCT_SLOTS = ['PRODUCT_GALLERY'] as const;
 
-const MEDIA_SLOT_SET: ReadonlySet<string> = new Set(MEDIA_SLOTS);
+export type HomeSlotValue = (typeof HOME_SLOTS)[number];
+export type ProductSlotValue = (typeof PRODUCT_SLOTS)[number];
+export type MediaSlotValue = HomeSlotValue | ProductSlotValue;
+
+const PRODUCT_SLOT_SET: ReadonlySet<string> = new Set(PRODUCT_SLOTS);
+const MEDIA_SLOT_SET: ReadonlySet<string> = new Set([...HOME_SLOTS, ...PRODUCT_SLOTS]);
+
+export function isProductSlot(slot: MediaSlotValue): boolean {
+  return PRODUCT_SLOT_SET.has(slot);
+}
 
 /** The six static highlight slugs are the only valid HIGHLIGHT refKeys (C3). */
 export const HIGHLIGHT_SLUGS: readonly string[] = PROTOTYPE_HIGHLIGHTS.map(
@@ -33,6 +44,8 @@ export const MEDIA_RULES = {
   maxAssignmentsPerSave: 256,
   storageKeyPattern: /^media\/[0-9a-f-]{36}\/original\.(?:jpg|png|webp|avif)$/i,
   refKeyPattern: /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/,
+  // Product gallery keys are product slugs (DD-CAT-01 section 4.2.2).
+  productSlugPattern: /^[A-Za-z0-9_-]{1,180}$/,
 } as const;
 
 const SINGLETON_SLOTS: ReadonlySet<MediaSlotValue> = new Set<MediaSlotValue>([
@@ -195,7 +208,8 @@ export function validateAltField(value: unknown): string | null {
 
 /**
  * Validates a refKey per slot. HIGHLIGHT must match one of the six static
- * slugs; other slots accept an optional safe banner key.
+ * slugs, PRODUCT_GALLERY must be a product slug (validated by the catalog when
+ * the gallery is saved) and other slots accept an optional safe banner key.
  */
 export function parseRefKey(slot: MediaSlotValue, value: unknown): string | null {
   if (value === undefined || value === null) return null;
@@ -205,13 +219,16 @@ export function parseRefKey(slot: MediaSlotValue, value: unknown): string | null
   if (slot === 'HIGHLIGHT') {
     return HIGHLIGHT_SLUG_SET.has(trimmed) ? trimmed : null;
   }
+  if (slot === 'PRODUCT_GALLERY') {
+    return MEDIA_RULES.productSlugPattern.test(trimmed) ? trimmed : null;
+  }
   if (trimmed.length > MEDIA_RULES.maxRefKeyLength) return null;
   return MEDIA_RULES.refKeyPattern.test(trimmed) ? trimmed : null;
 }
 
 /**
- * Validates the refKey field. `required` is true for HIGHLIGHT, where the key
- * identifies one of the six static product facts.
+ * Validates the refKey field. `required` is true for HIGHLIGHT (one of the six
+ * static product facts) and for PRODUCT_GALLERY (the product slug).
  */
 export function validateRefKeyField(
   slot: MediaSlotValue,
@@ -234,6 +251,13 @@ export function validateRefKeyField(
         422,
         'INVALID_REF_KEY',
         'A highlight assignment requires a valid refKey.',
+      );
+    }
+    if (slot === 'PRODUCT_GALLERY') {
+      throw new MediaContentError(
+        422,
+        'INVALID_REF_KEY',
+        'A product gallery assignment requires the product slug.',
       );
     }
   }
@@ -308,6 +332,22 @@ export function toAssignmentDto(row: MediaAssignmentRowLike): MediaAssignmentDto
 }
 
 /**
+ * The Home upload and Home assignment surfaces always persist `scope=HOME`;
+ * a PRODUCT_GALLERY slot there would create a cross-scope row, so it is
+ * rejected at the boundary. Product galleries are saved through the product
+ * gallery API instead.
+ */
+function assertHomeSlotForSave(slot: MediaSlotValue): void {
+  if (isProductSlot(slot)) {
+    throw new MediaContentError(
+      422,
+      'INVALID_SLOT',
+      'The slot is not valid for this surface.',
+    );
+  }
+}
+
+/**
  * Validates one upload's optional assignment fields. Returns normalized values
  * or throws a 422 `MediaContentError`.
  */
@@ -326,6 +366,7 @@ export function parseUploadAssignment(fields: {
   if (slot === null) {
     return { slot: null, assignment: null };
   }
+  assertHomeSlotForSave(slot);
   const alt = validateAltField(fields.alt);
 
   const position = parsePosition(slot, fields.position);
@@ -393,6 +434,7 @@ export function parseAssignmentsPayload(payload: unknown): MediaAssignmentInput[
     if (slot === null) {
       throw new MediaContentError(422, 'INVALID_SLOT', 'The slot is not valid.');
     }
+    assertHomeSlotForSave(slot);
     const position = parsePosition(slot, entry.position);
     if (position === null) {
       throw new MediaContentError(

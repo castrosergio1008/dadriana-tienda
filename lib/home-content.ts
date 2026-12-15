@@ -2,6 +2,13 @@ import 'server-only';
 
 import { PrismaClient } from '@prisma/client';
 
+import {
+  hasSelectableSlug,
+  loadPublishedCatalog,
+  parseLocalImagePath,
+  resolveSelections,
+} from './product-catalog';
+
 export type ProductCardData = {
   slug: string;
   name: string;
@@ -72,13 +79,6 @@ const CONFIG_KEY_SET: ReadonlySet<string> = new Set(CONFIG_KEYS);
 
 const WHATSAPP_NUMBER_PATTERN = /^57\d{10}$/;
 const SAFE_SLUG_PATTERN = /^[A-Za-z0-9_-]{1,200}$/;
-// Explicit allowlist: image sources are local paths only, with exactly one
-// leading slash and URL-safe characters. Percent-encoded separators, query and
-// fragment delimiters, traversal sequences (..), repeated slashes and
-// backslashes are rejected. Remote images are not part of the contract and are
-// blocked by the CSP (img-src 'self' data:).
-const SAFE_LOCAL_IMAGE_PATH =
-  /^\/(?!\/)(?!.*(?:\/\/|\.\.))[A-Za-z0-9._~!$&'()*+,;=:@\/-]+$/u;
 
 const SOCIAL_HOSTS: Readonly<Record<SocialLabel, readonly string[]>> = {
   Instagram: ['instagram.com', 'www.instagram.com'],
@@ -116,7 +116,7 @@ function safeErrorType(error: unknown): string {
 // Structured, PII-free degradation log. Never log error messages (a database
 // error may embed a connection string), config values or stack traces.
 function logDegradation(
-  event: 'database_not_configured' | 'config_read_failed',
+  event: 'database_not_configured' | 'config_read_failed' | 'catalog_read_failed',
   requestId: string,
   errorType?: string,
 ): void {
@@ -202,12 +202,9 @@ function readNonEmptyString(value: unknown, maxLength: number): string | null {
 }
 
 function parseImage(value: unknown): string | null {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 2000) {
-    return null;
-  }
-  // No normalization is attempted: anything outside the local-path allowlist
-  // is dropped, so encoded or protocol-relative values can never reach the UI.
-  return SAFE_LOCAL_IMAGE_PATH.test(value) ? value : null;
+  // The allowlist lives in the catalog module so the Home parser and the
+  // selection resolver apply exactly the same rule.
+  return parseLocalImagePath(value);
 }
 
 function parseProduct(value: unknown): ProductCardData | null {
@@ -290,6 +287,11 @@ export function buildHomeContent(config: HomeConfig): HomeContent {
 /**
  * Server-only RSC loader. Missing or unreachable configuration degrades to
  * approved static content: no invented data and no internal error details.
+ *
+ * Curated selections are resolved against the published catalog when they carry
+ * at least one slug (RF-CAT-05): orphan or unpublished slugs are omitted with a
+ * PII-free log, and the catalog supplies name/brand/availability. A catalog
+ * failure degrades to an empty selection, never to a 500 (RNF-CAT-06).
  */
 export async function loadHomeContent(): Promise<HomeContent> {
   const requestId = crypto.randomUUID();
@@ -299,19 +301,34 @@ export async function loadHomeContent(): Promise<HomeContent> {
     return buildHomeContent({});
   }
 
+  let config: HomeConfig;
   try {
     const rows = await getPrismaClient().appConfig.findMany({
       where: { key: { in: [...CONFIG_KEYS] } },
       select: { key: true, value: true },
     });
 
-    const config: HomeConfig = {};
+    config = {};
     for (const row of rows) {
       if (isConfigKey(row.key)) config[row.key] = row.value;
     }
-    return buildHomeContent(config);
   } catch (error) {
     logDegradation('config_read_failed', requestId, safeErrorType(error));
     return buildHomeContent({});
   }
+
+  const content = buildHomeContent(config);
+
+  // One extra read, only when there is something to resolve (RNF-CAT-01).
+  if (hasSelectableSlug(config.selections)) {
+    try {
+      const catalog = await loadPublishedCatalog(getPrismaClient());
+      content.selections = resolveSelections(config.selections, catalog, { requestId });
+    } catch (error) {
+      logDegradation('catalog_read_failed', requestId, safeErrorType(error));
+      content.selections = { masVendidos: [], masReferenciados: [] };
+    }
+  }
+
+  return content;
 }

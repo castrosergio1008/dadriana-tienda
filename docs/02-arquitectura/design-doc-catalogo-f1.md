@@ -669,3 +669,16 @@ contenido del Home.
 | DD-CAT-D8 | Seed idempotente `create-if-missing` desde `productos.csv`; `--force` auditado. |
 | DD-CAT-D9 | Reutiliza auth/CSRF/rate-limit/auditoría y `MEDIA_ADMIN_ENABLED`; sin flag nuevo. |
 | DD-CAT-D10 | Documentación en español (el cliente la lee); código y identificadores en inglés. |
+
+---
+
+## 12. Deuda de F1 (hallazgos del review, 15-dic-2026)
+
+Evidencia de la construcción: `typecheck` y `lint` limpios · **503** unit · **103** integración (PostgreSQL local, con las migraciones aplicadas) · E2E storefront 92 · admin 22 · dynamic 5.
+
+- **D-F1-1 (media):** el slug de un producto **borrado lógico** no se puede reutilizar (la fila conserva `products_slug_key`). **Decisión:** se documenta como restricción; si el cliente lo pide, se libera/renombra el slug al borrar.
+- **D-F1-2 (media, accesibilidad):** el `alt` de galería es opcional y no se hereda de `Media.alt`. Pendiente exponer `effectiveAlt = alt ?? media.alt` en el DTO de galería.
+- **D-F1-3 (low):** `DELETE` no captura `P2025` (carrera → 500 en vez de 404); el `PUT` de galería no revalida `deletedAt` dentro de la transacción; `routeErrorResponse` sin rama para `ProductContentError`; `readJsonBody` sin tope de cuerpo; `ADMIN_IP_HASH_SALT` sin fail-closed en producción; `PATCH {}` audita un no-op; `down.sql` sin prueba automática.
+- **D-F1-4 (nits):** comodines `%`/`_` en `q`; `try/catch` muerto en `product-pagination.ts`; slugs inválidos no se loguean como huérfanos.
+
+La deuda no bloquea F1; se resuelve antes de F2 (ficha) o cuando el cliente lo pida.

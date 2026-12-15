@@ -11,7 +11,8 @@ import {
   isMediaUuid,
   MediaContentError,
   MEDIA_RULES,
-  MEDIA_SLOTS,
+  HOME_SLOTS,
+  PRODUCT_SLOTS,
   normalizeHost,
   parseAlt,
   parseAssignmentsPayload,
@@ -27,8 +28,8 @@ import {
 } from '../../lib/media-content';
 
 describe('slot rules', () => {
-  it('exposes the six DD slots', () => {
-    expect(MEDIA_SLOTS).toEqual([
+  it('exposes the six Home slots and the product gallery slot separately', () => {
+    expect(HOME_SLOTS).toEqual([
       'HERO_DESKTOP',
       'HERO_MOBILE',
       'LOGO',
@@ -36,11 +37,14 @@ describe('slot rules', () => {
       'EDITORIAL_BANNER',
       'HIGHLIGHT',
     ]);
+    expect(PRODUCT_SLOTS).toEqual(['PRODUCT_GALLERY']);
   });
 
-  it('parses only allowlisted slots', () => {
+  it('parses allowlisted Home and product slots only', () => {
     expect(parseSlot('HERO_DESKTOP')).toBe('HERO_DESKTOP');
     expect(parseSlot('LOGO')).toBe('LOGO');
+    expect(parseSlot('PRODUCT_GALLERY')).toBe('PRODUCT_GALLERY');
+    expect(parseSlot('product_gallery')).toBeNull();
     expect(parseSlot('hero_desktop')).toBeNull();
     expect(parseSlot('__proto__')).toBeNull();
     expect(parseSlot(42)).toBeNull();
@@ -114,6 +118,20 @@ describe('alt and refKey rules', () => {
     expect(() => validateRefKeyField('HIGHLIGHT', 'nope')).toThrow(MediaContentError);
     expect(validateRefKeyField('LOGO', undefined)).toBeNull();
     expect(validateRefKeyField('LOGO', 'brand')).toBe('brand');
+  });
+
+  it('requires a product slug as the PRODUCT_GALLERY refKey', () => {
+    expect(parseRefKey('PRODUCT_GALLERY', 'crema-facial')).toBe('crema-facial');
+    expect(parseRefKey('PRODUCT_GALLERY', 'slug con espacios')).toBeNull();
+    expect(validateRefKeyField('PRODUCT_GALLERY', 'crema-facial')).toBe('crema-facial');
+    try {
+      validateRefKeyField('PRODUCT_GALLERY', undefined);
+      throw new Error('expected throw');
+    } catch (error) {
+      expect(error).toBeInstanceOf(MediaContentError);
+      expect((error as MediaContentError).code).toBe('INVALID_REF_KEY');
+      expect((error as MediaContentError).status).toBe(422);
+    }
   });
 });
 
@@ -283,6 +301,23 @@ describe('upload assignment parsing', () => {
     expect(() => parseUploadAssignment({ slot: 'LOGO', alt: 'x'.repeat(256) })).toThrow(
       MediaContentError,
     );
+  });
+
+  it('refuses product slots on the Home surfaces', () => {
+    expect(() =>
+      parseUploadAssignment({ slot: 'PRODUCT_GALLERY', refKey: 'crema-facial' }),
+    ).toThrow(expect.objectContaining({ code: 'INVALID_SLOT' }));
+    expect(() =>
+      parseAssignmentsPayload({
+        assignments: [
+          {
+            mediaId: '123e4567-e89b-12d3-a456-426614174000',
+            slot: 'PRODUCT_GALLERY',
+            refKey: 'crema-facial',
+          },
+        ],
+      }),
+    ).toThrow(expect.objectContaining({ code: 'INVALID_SLOT' }));
   });
 });
 

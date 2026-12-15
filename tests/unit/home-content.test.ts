@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const prismaMock = vi.hoisted(() => ({ findMany: vi.fn() }));
+const prismaMock = vi.hoisted(() => ({
+  appConfigFindMany: vi.fn(),
+  productFindMany: vi.fn(),
+}));
 
 vi.mock('server-only', () => ({}));
 vi.mock('@prisma/client', () => ({
   PrismaClient: class {
-    appConfig = { findMany: prismaMock.findMany };
+    appConfig = { findMany: prismaMock.appConfigFindMany };
+    product = { findMany: prismaMock.productFindMany };
   },
 }));
 
@@ -13,7 +17,8 @@ import { buildHomeContent, loadHomeContent } from '../../lib/home-content';
 
 beforeEach(() => {
   vi.unstubAllEnvs();
-  prismaMock.findMany.mockReset();
+  prismaMock.appConfigFindMany.mockReset();
+  prismaMock.productFindMany.mockReset();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -76,7 +81,7 @@ describe('loadHomeContent degradation', () => {
       selections: { masVendidos: [], masReferenciados: [] },
       legalLinks: [],
     });
-    expect(prismaMock.findMany).not.toHaveBeenCalled();
+    expect(prismaMock.appConfigFindMany).not.toHaveBeenCalled();
 
     const warning = lastWarning();
     expect(JSON.parse(warning)).toMatchObject({
@@ -89,7 +94,7 @@ describe('loadHomeContent degradation', () => {
 
   it('degrades cleanly when the config query fails, without leaking error details', async () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://synthetic-only');
-    prismaMock.findMany.mockRejectedValue(
+    prismaMock.appConfigFindMany.mockRejectedValue(
       new Error('connection refused at db-internal.example/573001234567'),
     );
 
@@ -119,7 +124,7 @@ describe('loadHomeContent degradation', () => {
 
   it('reads only the approved keys with a parameterized Prisma query', async () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://synthetic-only');
-    prismaMock.findMany.mockResolvedValue([
+    prismaMock.appConfigFindMany.mockResolvedValue([
       { key: 'whatsapp_number', value: '573001234567' },
       { key: 'unexpected_key', value: 'ignored' },
     ]);
@@ -127,7 +132,7 @@ describe('loadHomeContent degradation', () => {
     const content = await loadHomeContent();
 
     expect(content.whatsappUrl).toBe('https://wa.me/573001234567');
-    expect(prismaMock.findMany).toHaveBeenCalledWith({
+    expect(prismaMock.appConfigFindMany).toHaveBeenCalledWith({
       where: {
         key: {
           in: [
@@ -141,6 +146,93 @@ describe('loadHomeContent degradation', () => {
       },
       select: { key: true, value: true },
     });
+  });
+});
+
+describe('curated selection resolution against products', () => {
+  it('resolves published products, omits orphans and never emits priceLabel', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://synthetic-only');
+    prismaMock.appConfigFindMany.mockResolvedValue([
+      {
+        key: 'selections',
+        value: {
+          mas_vendidos: [
+            {
+              slug: 'crema-facial',
+              name: 'Nombre viejo',
+              brand: 'Marca vieja',
+              priceLabel: '$ 9.999',
+              availability: 'available',
+              image: '/images/crema.jpg',
+            },
+            { slug: 'orphan-product', name: 'Huérfano', availability: 'available' },
+          ],
+          mas_referenciados: [],
+        },
+      },
+    ]);
+    prismaMock.productFindMany.mockResolvedValue([
+      { slug: 'crema-facial', name: 'Crema facial', brand: "D'Adriana", available: false },
+    ]);
+
+    const content = await loadHomeContent();
+
+    expect(content.selections.masVendidos).toEqual([
+      {
+        slug: 'crema-facial',
+        name: 'Crema facial',
+        brand: "D'Adriana",
+        image: '/images/crema.jpg',
+        availability: 'out_of_stock',
+      },
+    ]);
+    expect(JSON.stringify(content.selections)).not.toContain('priceLabel');
+
+    const orphan = vi
+      .mocked(console.warn)
+      .mock.calls.map((call) => JSON.parse(String(call[0])))
+      .find((entry) => entry.event === 'selection_slug_orphan');
+    expect(orphan).toMatchObject({
+      component: 'loadHomeContent',
+      slug: 'orphan-product',
+      requestId: expect.any(String),
+    });
+    expect(prismaMock.productFindMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not query products when no selection carries a slug', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://synthetic-only');
+    prismaMock.appConfigFindMany.mockResolvedValue([
+      { key: 'selections', value: { mas_vendidos: [], mas_referenciados: [] } },
+    ]);
+
+    await loadHomeContent();
+
+    expect(prismaMock.productFindMany).not.toHaveBeenCalled();
+  });
+
+  it('degrades to empty selections when the catalog read fails', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://synthetic-only');
+    prismaMock.appConfigFindMany.mockResolvedValue([
+      {
+        key: 'selections',
+        value: { mas_vendidos: [{ slug: 'crema-facial' }], mas_referenciados: [] },
+      },
+    ]);
+    prismaMock.productFindMany.mockRejectedValue(
+      new Error('relation "products" does not exist at db.internal/5432'),
+    );
+
+    const content = await loadHomeContent();
+
+    expect(content.selections).toEqual({ masVendidos: [], masReferenciados: [] });
+    const warning = lastWarning();
+    expect(JSON.parse(warning)).toMatchObject({
+      event: 'catalog_read_failed',
+      errorType: 'Error',
+    });
+    expect(warning).not.toContain('db.internal');
+    expect(warning).not.toContain('does not exist');
   });
 });
 

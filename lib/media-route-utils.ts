@@ -246,10 +246,19 @@ function uniqueTargetFields(error: unknown): string[] {
       fields.add('slot');
       fields.add('position');
     }
+    if (value.includes('scope_slot_refKey_position')) {
+      fields.add('scope');
+      fields.add('slot');
+      fields.add('refKey');
+      fields.add('position');
+    }
     if (value.includes('mediaId_scope_slot')) {
       fields.add('mediaId');
       fields.add('scope');
       fields.add('slot');
+    }
+    if (value.includes('products_slug_key') || value.includes('products_slug')) {
+      fields.add('slug');
     }
     if (value.includes('idempotencyKey')) fields.add('idempotencyKey');
   }
@@ -270,6 +279,12 @@ export function isSlotUniqueViolation(error: unknown): boolean {
 export function isIdempotencyUniqueViolation(error: unknown): boolean {
   if (!isUniqueViolation(error)) return false;
   return uniqueTargetFields(error).includes('idempotencyKey');
+}
+
+/** True when the product slug unique constraint is the one that failed. */
+export function isSlugUniqueViolation(error: unknown): boolean {
+  if (!isUniqueViolation(error)) return false;
+  return uniqueTargetFields(error).includes('slug');
 }
 
 export function isForeignKeyViolation(error: unknown): boolean {

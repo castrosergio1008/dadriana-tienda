@@ -242,9 +242,23 @@ describe('middleware guard', () => {
   });
 
   it('protects every documented API prefix', async () => {
-    for (const path of ['/api/v1/media', '/api/v1/home/assignments', '/api/v1/admin/logout']) {
+    for (const path of [
+      '/api/v1/media',
+      '/api/v1/home/assignments',
+      '/api/v1/products',
+      '/api/v1/products/123e4567-e89b-12d3-a456-426614174000',
+      '/api/v1/products/123e4567-e89b-12d3-a456-426614174000/gallery',
+      '/api/v1/admin/logout',
+    ]) {
       const response = await middleware(buildRequest(path));
       expect(response.status).toBe(401);
     }
+  });
+
+  it('redirects the product admin pages to the login screen', async () => {
+    const response = await middleware(buildRequest('/admin/products'));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(`${TEST_ORIGIN}/admin/login`);
   });
 });

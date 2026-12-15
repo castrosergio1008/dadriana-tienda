@@ -59,8 +59,12 @@ describe('path classification', () => {
     expect(isProtectedApiPath('/api/v1/media')).toBe(true);
     expect(isProtectedApiPath('/api/v1/media/123')).toBe(true);
     expect(isProtectedApiPath('/api/v1/home/assignments')).toBe(true);
+    expect(isProtectedApiPath('/api/v1/products')).toBe(true);
+    expect(isProtectedApiPath('/api/v1/products/123')).toBe(true);
+    expect(isProtectedApiPath('/api/v1/products/123/gallery')).toBe(true);
     expect(isProtectedApiPath('/api/v1/admin/logout')).toBe(true);
     expect(isProtectedApiPath('/api/v1/medias')).toBe(false);
+    expect(isProtectedApiPath('/api/v1/productss')).toBe(false);
     expect(isProtectedApiPath('/api/v1/adminx')).toBe(false);
     expect(isProtectedPath('/')).toBe(false);
   });

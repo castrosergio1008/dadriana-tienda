@@ -32,8 +32,10 @@ export async function applyMediaSchema(prisma: PrismaClient): Promise<void> {
   const migrations = [
     '20261211000000_add_media_admin/migration.sql',
     '20261212000000_add_media_audit_hash_chain/migration.sql',
+    '20261215000000_add_product_catalog/migration.sql',
   ];
   const drop = `
+    DROP TABLE IF EXISTS "products" CASCADE;
     DROP TABLE IF EXISTS "media_assignments" CASCADE;
     DROP TABLE IF EXISTS "media" CASCADE;
     DROP TABLE IF EXISTS "admin_sessions" CASCADE;
@@ -63,6 +65,7 @@ export async function resetMediaData(prisma: PrismaClient): Promise<void> {
   await prisma.adminAudit.deleteMany({});
   await prisma.adminSession.deleteMany({});
   await prisma.rateLimitEvent.deleteMany({});
+  await prisma.product.deleteMany({});
 }
 
 /** Installs an in-memory-storage runtime over the ephemeral database. */

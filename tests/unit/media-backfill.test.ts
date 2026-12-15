@@ -31,18 +31,20 @@ type MediaUpsertArgs = {
   create: Record<string, unknown>;
   update: Record<string, unknown>;
 };
-type AssignmentUpsertArgs = {
-  where: { scope_slot_position: { scope: string; slot: string; position: number } };
-  create: Record<string, unknown>;
-  update: Record<string, unknown>;
+type AssignmentWrite = {
+  kind: 'create' | 'update';
+  data: Record<string, unknown>;
 };
 
 function fakePrisma() {
   const mediaUpserts: MediaUpsertArgs[] = [];
-  const assignmentUpserts: AssignmentUpsertArgs[] = [];
+  const assignmentWrites: AssignmentWrite[] = [];
   const media = new Map<string, Record<string, unknown>>();
   const assignments = new Map<string, Record<string, unknown>>();
+  const assignmentRows: Array<Record<string, unknown>> = [];
   const assignmentKey = (slot: string, position: number) => `${slot}:${position}`;
+  const findAssignment = (slot: string, position: number) =>
+    assignments.get(assignmentKey(slot, position)) ?? null;
   const prisma = {
     async $transaction(fn: (tx: unknown) => Promise<unknown>) {
       return fn({
@@ -61,23 +63,35 @@ function fakePrisma() {
           },
         },
         mediaAssignment: {
-          async findUnique({
+          async findFirst({
             where,
           }: {
-            where: { scope_slot_position: { slot: string; position: number } };
+            where: { slot: string; position: number };
           }) {
-            const key = where.scope_slot_position;
-            return assignments.get(assignmentKey(key.slot, key.position)) ?? null;
+            return findAssignment(where.slot, where.position);
           },
-          async upsert(args: AssignmentUpsertArgs) {
-            assignmentUpserts.push(args);
-            const key = args.where.scope_slot_position;
-            const mapKey = assignmentKey(key.slot, key.position);
-            const existing = assignments.get(mapKey);
-            const row = existing
-              ? { ...existing, ...args.update }
-              : { ...args.create };
-            assignments.set(mapKey, row);
+          async update({
+            where,
+            data,
+          }: {
+            where: { id: string };
+            data: Record<string, unknown>;
+          }) {
+            const row = assignmentRows.find((item) => item.id === where.id) ?? null;
+            if (row === null) return null;
+            Object.assign(row, data);
+            assignmentWrites.push({ kind: 'update', data });
+            assignments.set(assignmentKey(String(row.slot), Number(row.position)), row);
+            return row;
+          },
+          async create({ data }: { data: Record<string, unknown> }) {
+            const row: Record<string, unknown> = {
+              id: `assignment-${assignmentRows.length + 1}`,
+              ...data,
+            };
+            assignmentRows.push(row);
+            assignmentWrites.push({ kind: 'create', data });
+            assignments.set(assignmentKey(String(row.slot), Number(row.position)), row);
             return row;
           },
         },
@@ -87,7 +101,7 @@ function fakePrisma() {
   return {
     prisma: prisma as unknown as BackfillPrisma,
     mediaUpserts,
-    assignmentUpserts,
+    assignmentWrites,
     media,
     assignments,
   };
@@ -198,17 +212,19 @@ describe('runBackfill', () => {
     expect(first.failed).toBe(0);
     expect(storage.size).toBe(16);
     expect(fake.mediaUpserts).toHaveLength(16);
-    expect(fake.assignmentUpserts).toHaveLength(16);
+    expect(fake.assignmentWrites).toHaveLength(16);
+    expect(fake.assignmentWrites.every((write) => write.kind === 'create')).toBe(true);
 
-    const heroDesktop = fake.assignmentUpserts
-      .map((args) => args.create as { slot: string; position: number })
+    const createdAssignments = fake.assignmentWrites
+      .filter((write) => write.kind === 'create')
+      .map((write) => write.data);
+    const heroDesktop = createdAssignments
       .filter((row) => row.slot === 'HERO_DESKTOP')
-      .map((row) => row.position)
+      .map((row) => Number(row.position))
       .sort((left, right) => left - right);
     expect(heroDesktop).toEqual([1, 2, 3, 4]);
 
-    const highlights = fake.assignmentUpserts
-      .map((args) => args.create as { slot: string; refKey: string | null })
+    const highlights = createdAssignments
       .filter((row) => row.slot === 'HIGHLIGHT')
       .map((row) => row.refKey);
     expect(highlights).toEqual([...HIGHLIGHT_SLUGS]);
@@ -229,7 +245,8 @@ describe('runBackfill', () => {
     expect(second.failed).toBe(0);
     expect(storage.size).toBe(16);
     expect(fake.mediaUpserts).toHaveLength(32);
-    expect(fake.assignmentUpserts).toHaveLength(32);
+    expect(fake.assignmentWrites).toHaveLength(32);
+    expect(fake.assignmentWrites.filter((write) => write.kind === 'update')).toHaveLength(16);
   }, 60_000);
 
   it('preserves an admin-edited alt and does not revert it on re-run', async () => {

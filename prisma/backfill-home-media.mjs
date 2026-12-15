@@ -195,13 +195,16 @@ export async function runBackfill({
             where: { id: mediaId },
             select: { alt: true },
           });
-          const assignmentRow = await tx.mediaAssignment.findUnique({
+          // DD-CAT-01: the compound unique includes a nullable `refKey`, so it
+          // cannot be used as an upsert target when refKey is NULL (Prisma
+          // requires a non-null value). A filtered read + update/create keeps
+          // the same idempotency and works for every Home slot.
+          const assignmentRow = await tx.mediaAssignment.findFirst({
             where: {
-              scope_slot_position: {
-                scope: 'HOME',
-                slot: asset.slot,
-                position: asset.position,
-              },
+              scope: 'HOME',
+              slot: asset.slot,
+              position: asset.position,
+              refKey: asset.refKey ?? null,
             },
             select: { mediaId: true, refKey: true, alt: true },
           });
@@ -225,7 +228,6 @@ export async function runBackfill({
       if (!dryRun) {
         // Preserve an edited alt: the manifest only fills an empty value.
         const mediaAlt = existingMedia?.alt ?? asset.alt ?? null;
-        const assignmentAlt = existingAssignment?.alt ?? asset.alt ?? null;
         await prisma.$transaction(async (tx) => {
           await tx.media.upsert({
             where: { id: mediaId },
@@ -251,28 +253,39 @@ export async function runBackfill({
               checksum: sanitized.checksum,
             },
           });
-          await tx.mediaAssignment.upsert({
-            where: {
-              scope_slot_position: {
+          const assignmentWhere = {
+            scope: 'HOME',
+            slot: asset.slot,
+            position: asset.position,
+            refKey: asset.refKey ?? null,
+          };
+          // Re-read inside the write transaction: the guard snapshot above is
+          // only advisory, and this keeps an admin edit from being overwritten.
+          const storedAssignment = await tx.mediaAssignment.findFirst({
+            where: assignmentWhere,
+            select: { id: true, mediaId: true, refKey: true, alt: true },
+          });
+          if (storedAssignment !== null) {
+            await tx.mediaAssignment.update({
+              where: { id: storedAssignment.id },
+              data: {
+                mediaId: storedAssignment.mediaId,
+                refKey: storedAssignment.refKey ?? asset.refKey ?? null,
+                alt: storedAssignment.alt ?? asset.alt ?? null,
+              },
+            });
+          } else {
+            await tx.mediaAssignment.create({
+              data: {
+                mediaId,
                 scope: 'HOME',
                 slot: asset.slot,
                 position: asset.position,
+                refKey: asset.refKey ?? null,
+                alt: asset.alt ?? null,
               },
-            },
-            create: {
-              mediaId,
-              scope: 'HOME',
-              slot: asset.slot,
-              position: asset.position,
-              refKey: asset.refKey ?? null,
-              alt: asset.alt ?? null,
-            },
-            update: {
-              mediaId: existingAssignment?.mediaId ?? mediaId,
-              refKey: existingAssignment?.refKey ?? asset.refKey ?? null,
-              alt: assignmentAlt,
-            },
-          });
+            });
+          }
         });
       }
 
