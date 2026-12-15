@@ -100,14 +100,14 @@ flowchart TD
   H --> I[SiteFooter S9]
 ```
 
-Why this position wins:
+Why this position wins (amended by DD-HOME-20.10):
 
-1. It preserves the approved editorial rhythm of DD-HOME-06: brand story (S2/S3/S4) → product discovery (S4b/S5/S6) → trust (S7) → store CTA (S8).
+1. It is the first block of `<main>`, immediately below the hero, so the always-visible product row leads the page and does not depend on data.
 2. It does not move LCP-critical content (hero/categories) and does not push the store CTA below the new row.
-3. It gives the user a product row immediately after the brand banner, exactly where the reference places its product strip, while remaining above ranking-based sections that may be hidden.
+3. It gives the user a product row right after the cover story, before category navigation and the brand banner, as requested by the client.
 4. It is a single insertion point: no change to `SectionFrame`, no change to `loadHomeContent`, no conditional rendering.
 
-Rejected positions: before `CategoryCards` (competes with category navigation and delays it on mobile), after curated carousels (visible only after two possibly hidden sections, so ordering shifts with data), after `CommitmentCards` (too close to the store CTA, weak discovery).
+Rejected positions (at the original approval): after `EditorialBanner` (the original placement, superseded by DD-HOME-20.10), after curated carousels (visible only after two possibly hidden sections, so ordering shifts with data), after `CommitmentCards` (too close to the store CTA, weak discovery).
 
 ### 4.2 Data source (decided)
 
