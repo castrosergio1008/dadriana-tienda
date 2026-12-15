@@ -27,7 +27,7 @@ Clarifications already closed with the client before this DD:
 
 ### 1.2 Current state (verified in the repo, not assumed)
 
-- `app/page.tsx` is `dynamic = 'force-dynamic'` and `revalidate = 0` (DD-HOME-19). Order: `SiteHeader → Hero → PrototypeHighlights → CategoryCards → EditorialBanner → SectionFrame(masVendidos) → SectionFrame(masReferenciados) → CommitmentCards → StoreCta → SiteFooter` (amended by DD-HOME-20.10).
+- `app/page.tsx` is `dynamic = 'force-dynamic'` and `revalidate = 0` (DD-HOME-19). Order: `SiteHeader → Hero → PrototypeHighlights → EditorialBanner → CategoryCards → SectionFrame(masVendidos) → SectionFrame(masReferenciados) → CommitmentCards → StoreCta → SiteFooter` (amended by DD-HOME-20.10 and DD-HOME-20.11).
 - `CuratedCarousel` renders `role="region"`, an H2, a focusable `<ul tabIndex={0} class="snap-x snap-mandatory …">`, `li.snap-start`, and no JS/autoplay. Both curated sections disappear when `app_config.selections` is empty (`SectionFrame`).
 - `ProductCard` uses `next/image` only for local paths starting with `/`, shows brand, name, optional `priceLabel`, optional "Agotado" state, and a link labelled `Ver producto`.
 - `lib/home-content.ts` owns `ProductCardData` and `parseImage` (local-path allowlist: no `..`, `%`, `?`, `#`, `//`, backslash or HTTPS).
@@ -91,9 +91,9 @@ Insert the new section **immediately after the Hero (before `CategoryCards`)**, 
 ```mermaid
 flowchart TD
   A[Hero S2 — H1, LCP-critical] --> P[PrototypeHighlights S2b — always visible]
-  P --> B[CategoryCards S3]
-  B --> C[EditorialBanner S4]
-  C --> E[SectionFrame: Más vendidos S5]
+  P --> C[EditorialBanner S4]
+  C --> B[CategoryCards S3]
+  B --> E[SectionFrame: Más vendidos S5]
   E --> F[SectionFrame: Más referenciados S6]
   F --> G[CommitmentCards S7]
   G --> H[StoreCta S8]
@@ -335,6 +335,7 @@ CI: `typecheck`, `lint`, `test`, `test:e2e`, `test:e2e:dynamic`, `check:bundle`.
 | DD-HOME-20.8 | Commander-authorized amendment (26-nov-2026): HOME-E2E-17 excludes inline `style` attributes; copy percentage ban stays in force | `next/image fill` emits `width:100%` CSS, not user-facing copy | §7.3 |
 | DD-HOME-20.9 | Commander-authorized amendment (26-nov-2026): tag HOME-E2E-20/-25 as `@smoke` and -24 as `@a11y`; tighten the first-card return assertion against the measured last position | PR smoke/a11y gates must exercise the new row; QA finding, no UI change | §7.2 |
 | DD-HOME-20.10 | Commander-authorized amendment (14-dic-2026): move the row to just below the Hero (first block of `<main>`) and retitle it `Los preferidos de nuestras clientas` | Client request; supersedes DD-HOME-20.1 placement and the `Productos destacados` title | §4.1, §4.3 |
+| DD-HOME-20.11 | Commander-authorized amendment (14-dic-2026): place the editorial banner (`EditorialBanner`) immediately below the highlights row, before `CategoryCards` | Client request | §4.1 |
 
 ## 11. Preguntas abiertas
 

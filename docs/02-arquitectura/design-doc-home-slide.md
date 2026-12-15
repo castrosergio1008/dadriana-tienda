@@ -47,7 +47,7 @@ Esto **reabre y revoca DD-HOME-03** y actualiza Q-HOME-05. El presupuesto se man
 
 | Hecho | Evidencia |
 |---|---|
-| `app/page.tsx` renderiza `<SiteHeader>` **fuera** de `<main>` y `<Hero>` dentro; orden: Hero → PrototypeHighlights → CategoryCards → EditorialBanner → dos `SectionFrame` → CommitmentCards → StoreCta (DD-HOME-20.10) | `app/page.tsx:23-60` |
+| `app/page.tsx` renderiza `<SiteHeader>` **fuera** de `<main>` y `<Hero>` dentro; orden: Hero → PrototypeHighlights → EditorialBanner → CategoryCards → dos `SectionFrame` → CommitmentCards → StoreCta (DD-HOME-20.10/.11) | `app/page.tsx:23-60` |
 | `Hero` es RSC sin imagen, con `<section aria-labelledby="hero-title">`, un único `h1#hero-title` y un CTA «Explorar piel» → `/piel` | `components/Hero.tsx:9-38` |
 | `SiteHeader` es RSC con `data-surface="light"`, `bg-white`, `border-b-2 border-primary`, logo con `priority`, buscador `GET` y `<details>` nativo | `components/SiteHeader.tsx:10-100` (DD-HOME-21) |
 | Fuentes actuales: `Inter` + `Playfair_Display` en `app/layout.tsx`; `body`, `h1/h2`, `h3` las consumen en `app/globals.css` | `app/layout.tsx:2-17,53`; `app/globals.css:29,35,45` |
