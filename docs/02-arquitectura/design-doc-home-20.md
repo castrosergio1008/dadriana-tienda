@@ -86,12 +86,12 @@ The client wants product imagery visible on the Home **today**, but the curated 
 
 ### 4.1 Placement (decided)
 
-Insert the new section **immediately after the Hero (before `CategoryCards`)**, as the first block of `<main>` (amended by DD-HOME-20.10).
+Insert the new section **immediately after the Hero (before `CategoryCards`)**, as the first block of `<main>` (amended by DD-HOME-20.10 and DD-HOME-20.11).
 
 ```mermaid
 flowchart TD
   A[Hero S2 — H1, LCP-critical] --> P[PrototypeHighlights S2b — always visible]
-  P --> C[EditorialBanner S4]
+  P --> C[EditorialBanner S2c]
   C --> B[CategoryCards S3]
   B --> E[SectionFrame: Más vendidos S5]
   E --> F[SectionFrame: Más referenciados S6]
