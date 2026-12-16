@@ -22,6 +22,7 @@
     "media:backfill": "node prisma/backfill-home-media.mjs",
     "media:preflight": "node scripts/preflight-media.mjs",
     "media:reconcile": "node scripts/reconcile-media.mjs",
+    "reviews:purge": "node scripts/purge-review-emails.mjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {

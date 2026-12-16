@@ -309,7 +309,14 @@ export function ReviewForm({ slug }: ReviewFormProps) {
           />
           <span>
             Acepto que mi opinión se publique y el tratamiento de mis datos
-            conforme a la política de privacidad. *
+            conforme a la{' '}
+            <a
+              href="/privacidad"
+              className="font-medium text-primary underline underline-offset-4"
+            >
+              política de privacidad
+            </a>
+            . *
           </span>
         </label>
       </div>
