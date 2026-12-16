@@ -104,6 +104,19 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
       return createdResponse(randomUUID());
     }
 
+    // Validate the product before consuming any rate-limit budget; the
+    // honeypot/too-fast checks above already discarded spam.
+    if (slug === null) {
+      throw new ApiError(404, 'PRODUCT_NOT_FOUND', 'The product was not found.');
+    }
+    const product = await runtime.prisma.product.findFirst({
+      where: { slug, published: true, deletedAt: null },
+      select: { id: true },
+    });
+    if (product === null) {
+      throw new ApiError(404, 'PRODUCT_NOT_FOUND', 'The product was not found.');
+    }
+
     // Anti-spam layer 3: fail closed when the salt is missing.
     if (runtime.env.adminIpHashSalt.length === 0) {
       throw new ApiError(
@@ -125,17 +138,6 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
 
     const payload = parseReviewPayload(raw);
     if (payload instanceof ReviewContentError) throw reviewApiError(payload);
-
-    if (slug === null) {
-      throw new ApiError(404, 'PRODUCT_NOT_FOUND', 'The product was not found.');
-    }
-    const product = await runtime.prisma.product.findFirst({
-      where: { slug, published: true, deletedAt: null },
-      select: { id: true },
-    });
-    if (product === null) {
-      throw new ApiError(404, 'PRODUCT_NOT_FOUND', 'The product was not found.');
-    }
 
     const created = await runtime.prisma.review.create({
       data: {
