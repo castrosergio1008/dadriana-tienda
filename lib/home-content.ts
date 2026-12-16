@@ -3,20 +3,19 @@ import 'server-only';
 import { PrismaClient } from '@prisma/client';
 
 import {
+  collectSelectableSlugs,
   hasSelectableSlug,
+  loadProductGalleries,
   loadPublishedCatalog,
   parseLocalImagePath,
   resolveSelections,
+  type GalleryRow,
+  type ProductCardData,
 } from './product-catalog';
 
-export type ProductCardData = {
-  slug: string;
-  name: string;
-  brand?: string;
-  image?: string;
-  priceLabel?: string;
-  availability: 'available' | 'out_of_stock';
-};
+// Re-exported so existing consumers (Home carousels, ProductCard) keep the
+// same import path while the type lives in the catalog domain.
+export type { ProductCardData };
 
 export type HomeContent = {
   hero: {
@@ -33,6 +32,8 @@ export type HomeContent = {
     masVendidos: ProductCardData[];
     masReferenciados: ProductCardData[];
   };
+  /** DD-CAT-02 S2: `app_config.show_prices_in_home`, absent means false. */
+  showPricesInHome: boolean;
   legalLinks: { label: string; href: string }[];
 };
 
@@ -43,7 +44,8 @@ type ConfigKey =
   | 'instagram_url'
   | 'facebook_url'
   | 'stores'
-  | 'selections';
+  | 'selections'
+  | 'show_prices_in_home';
 type HomeConfig = Partial<Record<ConfigKey, unknown>>;
 type UnknownRecord = { readonly [key: string]: unknown };
 
@@ -73,6 +75,7 @@ const CONFIG_KEYS: readonly ConfigKey[] = [
   'facebook_url',
   'stores',
   'selections',
+  'show_prices_in_home',
 ];
 
 const CONFIG_KEY_SET: ReadonlySet<string> = new Set(CONFIG_KEYS);
@@ -116,7 +119,11 @@ function safeErrorType(error: unknown): string {
 // Structured, PII-free degradation log. Never log error messages (a database
 // error may embed a connection string), config values or stack traces.
 function logDegradation(
-  event: 'database_not_configured' | 'config_read_failed' | 'catalog_read_failed',
+  event:
+    | 'database_not_configured'
+    | 'config_read_failed'
+    | 'catalog_read_failed'
+    | 'gallery_read_failed',
   requestId: string,
   errorType?: string,
 ): void {
@@ -191,6 +198,17 @@ function parseStoresAvailable(value: unknown): boolean {
     const record = value as UnknownRecord;
     return record.active === true || record.enabled === true;
   }
+  return false;
+}
+
+/**
+ * DD-CAT-02 S2: strict boolean flag. Absent, malformed or false stays off so
+ * `HOME-E2E-20` keeps the DD-CAT-01 behaviour. A stored JSON `"true"` string is
+ * accepted for operational convenience.
+ */
+export function parseShowPricesInHome(value: unknown): boolean {
+  if (value === true) return true;
+  if (typeof value === 'string') return value.trim().toLowerCase() === 'true';
   return false;
 }
 
@@ -278,6 +296,7 @@ export function buildHomeContent(config: HomeConfig): HomeContent {
     socials: buildSocials(config),
     storesAvailable: parseStoresAvailable(config.stores),
     selections: parseSelections(config.selections),
+    showPricesInHome: parseShowPricesInHome(config.show_prices_in_home),
     // Hidden until the legal routes exist; this is a go-live blocker, not a
     // reason to invent links.
     legalLinks: [],
@@ -323,7 +342,26 @@ export async function loadHomeContent(): Promise<HomeContent> {
   if (hasSelectableSlug(config.selections)) {
     try {
       const catalog = await loadPublishedCatalog(getPrismaClient());
-      content.selections = resolveSelections(config.selections, catalog, { requestId });
+      // DD-CAT-02 S2: the gallery cover is read only when the price flag is
+      // active, keeping the off path at the DD-CAT-01 query budget.
+      let galleries: ReadonlyMap<string, readonly GalleryRow[]> = new Map();
+      if (content.showPricesInHome) {
+        try {
+          galleries = await loadProductGalleries(
+            getPrismaClient(),
+            collectSelectableSlugs(config.selections),
+          );
+        } catch (error) {
+          // Prices are still useful without covers; the selection itself is
+          // never discarded because an image read failed.
+          logDegradation('gallery_read_failed', requestId, safeErrorType(error));
+        }
+      }
+      content.selections = resolveSelections(config.selections, catalog, {
+        requestId,
+        includePrice: content.showPricesInHome,
+        galleries,
+      });
     } catch (error) {
       logDegradation('catalog_read_failed', requestId, safeErrorType(error));
       content.selections = { masVendidos: [], masReferenciados: [] };

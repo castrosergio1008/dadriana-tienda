@@ -240,6 +240,121 @@ test('an out-of-stock product keeps a clickable availability CTA', async ({ page
   );
 });
 
+test('the WhatsApp CTA pushes whatsapp_click without blocking navigation', async ({ page }) => {
+  const product = await prisma.product.create({ data: productData() });
+  await page.addInitScript(() => {
+    (window as Window & { dataLayer?: unknown[] }).dataLayer = [];
+  });
+
+  await page.goto(`/productos/${product.slug}`);
+  const cta = page.getByTestId('whatsapp-cta');
+  await expect(cta).toBeVisible();
+
+  // The anchor keeps its own navigation: the click opens WhatsApp in a new tab.
+  // wa.me redirects to api.whatsapp.com, so only the family is asserted here.
+  const [popup] = await Promise.all([page.waitForEvent('popup'), cta.click()]);
+  expect(/whatsapp\.com|wa\.me/.test(popup.url())).toBe(true);
+
+  // The event is pushed before navigation and carries the DD-CAT-02 contract.
+  const events = await page.evaluate(() => {
+    const layer = (window as Window & { dataLayer?: unknown[] }).dataLayer;
+    return layer ?? [];
+  });
+  expect(events).toContainEqual({
+    event: 'whatsapp_click',
+    item_id: product.slug,
+    item_name: 'Crema E2E',
+    cta_state: 'available',
+  });
+});
+
+test('an out-of-stock product CTA pushes whatsapp_click with cta_state unavailable', async ({
+  page,
+}) => {
+  const product = await prisma.product.create({
+    data: productData({ available: false }),
+  });
+  await page.addInitScript(() => {
+    (window as Window & { dataLayer?: unknown[] }).dataLayer = [];
+  });
+
+  await page.goto(`/productos/${product.slug}`);
+  const cta = page.getByTestId('whatsapp-cta');
+  await expect(cta).toHaveText('Consulta disponibilidad por WhatsApp');
+
+  const [popup] = await Promise.all([page.waitForEvent('popup'), cta.click()]);
+  expect(popup).toBeTruthy();
+
+  const events = await page.evaluate(() => {
+    const layer = (window as Window & { dataLayer?: unknown[] }).dataLayer;
+    return layer ?? [];
+  });
+  expect(events).toContainEqual({
+    event: 'whatsapp_click',
+    item_id: product.slug,
+    item_name: 'Crema E2E',
+    cta_state: 'unavailable',
+  });
+});
+
+test('a missing WhatsApp number renders no CTA and no order hint', async ({ page }) => {
+  await setWhatsappNumber(null);
+  const product = await prisma.product.create({ data: productData() });
+
+  await page.goto(`/productos/${product.slug}`);
+
+  await expect(page.getByTestId('whatsapp-cta')).toHaveCount(0);
+  await expect(
+    page.getByText('La compra se cierra por WhatsApp; no hay pago en línea.'),
+  ).toHaveCount(0);
+});
+
+test('Completa tu rutina renders the cross-sell cards without breaking the layout', async ({
+  page,
+}) => {
+  const product = await prisma.product.create({ data: productData() });
+  await prisma.product.createMany({
+    data: [
+      productData({ slug: 'relacionado-1', name: 'Relacionado 1' }),
+      productData({ slug: 'relacionado-2', name: 'Relacionado 2' }),
+      productData({ slug: 'relacionado-3', name: 'Relacionado 3' }),
+      productData({ slug: 'relacionado-4', name: 'Relacionado 4' }),
+    ],
+  });
+
+  await page.goto(`/productos/${product.slug}`);
+
+  const section = page.getByTestId('cross-sell');
+  await expect(section).toBeVisible();
+  await expect(
+    section.getByRole('heading', { name: 'Completa tu rutina' }),
+  ).toBeVisible();
+
+  const cards = section.locator('article');
+  await expect(cards).toHaveCount(4);
+  const hrefs = await cards.locator('a[href^="/productos/"]').evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute('href')),
+  );
+  expect(hrefs).toEqual(
+    expect.arrayContaining([
+      '/productos/relacionado-1',
+      '/productos/relacionado-2',
+      '/productos/relacionado-3',
+      '/productos/relacionado-4',
+    ]),
+  );
+
+  // Every card keeps its reserved width and the page never overflows.
+  for (const card of await cards.all()) {
+    const box = await card.boundingBox();
+    expect(box?.width).toBe(288);
+  }
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
 test('draft, deleted and unknown products answer 404', async ({ page }) => {
   const draft = await prisma.product.create({
     data: productData({ slug: 'borrador-e2e', published: false }),

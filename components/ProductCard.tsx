@@ -13,9 +13,15 @@ export type ProductCardDisplay = Pick<ProductCardData, 'slug' | 'name'> &
 
 type ProductCardProps = {
   product: ProductCardDisplay;
+  /**
+   * DD-CAT-02 S2: the Home gates the reference price behind
+   * `app_config.show_prices_in_home`. It defaults to true so the PDP
+   * cross-sell keeps rendering prices; the Home passes the flag explicitly.
+   */
+  showPrice?: boolean;
 };
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, showPrice = true }: ProductCardProps) {
   // Local paths and absolute URLs on the configured CDN host are allowed; the
   // loader is the single allowlist authority (DD-MEDIA-01 section 4.6.2).
   const imageSource = isAllowedImageSource(product.image) ? product.image : undefined;
@@ -44,7 +50,7 @@ export function ProductCard({ product }: ProductCardProps) {
         <h3 className="font-[family-name:var(--font-sans)] text-lg font-semibold leading-snug text-ink">
           {product.name}
         </h3>
-        {product.priceLabel ? (
+        {showPrice && product.priceLabel ? (
           <p className="font-semibold text-ink">{product.priceLabel}</p>
         ) : null}
         {product.availability === 'out_of_stock' ? (

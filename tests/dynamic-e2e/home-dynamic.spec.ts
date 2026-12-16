@@ -33,6 +33,8 @@ const MANAGED_KEYS = [
   'instagram_url',
   'facebook_url',
   'selections',
+  // DD-CAT-02 S2: HOME-E2E-20 keeps 0 prices with the flag explicitly off.
+  'show_prices_in_home',
 ] as const;
 type ConfigKey = (typeof MANAGED_KEYS)[number];
 type ConfigValues = Readonly<Record<ConfigKey, Prisma.InputJsonValue>>;
@@ -48,6 +50,7 @@ const BASE_CONFIG: ConfigValues = {
     mas_vendidos: [SERUM],
     mas_referenciados: [CREMA],
   },
+  show_prices_in_home: false,
 };
 
 // Static SQL only: mirrors prisma/schema.prisma so an ephemeral CI database
@@ -114,12 +117,20 @@ type LocalStore = {
 };
 
 let store: LocalStore | undefined;
+let sharedPrisma: PrismaClient | undefined;
 
 function getStore(): LocalStore {
   if (!store) {
     throw new Error('Local app_config store is unavailable; the database guard did not pass.');
   }
   return store;
+}
+
+function getPrisma(): PrismaClient {
+  if (!sharedPrisma) {
+    throw new Error('Shared PrismaClient is unavailable; the database guard did not pass.');
+  }
+  return sharedPrisma;
 }
 
 function isManagedKey(key: string): key is ConfigKey {
@@ -155,6 +166,7 @@ test.beforeAll(async () => {
   // cannot connect to, or write into, a real deployment database.
   assertLocalDatabaseUrl(process.env.DATABASE_URL);
   const prisma = new PrismaClient();
+  sharedPrisma = prisma;
   try {
     await audited('table setup', async () => {
       for (const statement of [
@@ -537,4 +549,35 @@ test('HOME-E2E-28: configured WhatsApp CTAs keep the approved fill and white lab
 
     await expectNoInjectedPii(page);
   });
+});
+
+test('HOME-E2E-59: show_prices_in_home toggles the reference price without a rebuild (DD-CAT-02 S2)', async ({
+  page,
+}) => {
+  await getPrisma().product.update({
+    where: { slug: SERUM.slug },
+    data: { priceLabel: '$ 45.000' },
+  });
+
+  try {
+    await withConfig({ ...BASE_CONFIG, show_prices_in_home: false }, async () => {
+      await page.goto('/');
+      const region = page.getByRole('region', {
+        name: 'Más vendidos, selección de la tienda',
+      });
+      await expect(region.locator('article h3')).toHaveText([SERUM.name]);
+      await expect(region.getByText('$ 45.000')).toHaveCount(0);
+
+      // Same server process: only the app_config flag changes, then reload.
+      await getStore().seed({ ...BASE_CONFIG, show_prices_in_home: true });
+      await page.reload();
+      await expect(region.locator('article h3')).toHaveText([SERUM.name]);
+      await expect(region.getByText('$ 45.000')).toHaveCount(1);
+    });
+  } finally {
+    await getPrisma().product.update({
+      where: { slug: SERUM.slug },
+      data: { priceLabel: null },
+    });
+  }
 });

@@ -102,11 +102,27 @@ export type GalleryPayloadItem = { mediaId: string; alt: string | null };
 
 export type GalleryPayload = { items: GalleryPayloadItem[] };
 
+/**
+ * Display card consumed by `ProductCard` (Home selections and the PDP
+ * cross-sell). Optional fields are omitted, never invented.
+ */
+export type ProductCardData = {
+  slug: string;
+  name: string;
+  brand?: string;
+  image?: string;
+  priceLabel?: string;
+  availability: 'available' | 'out_of_stock';
+};
+
 export type CatalogCard = {
   slug: string;
   name: string;
   brand: string;
   available: boolean;
+  priceLabel: string | null;
+  /** Cover (position=1) resolved separately from the gallery batch read. */
+  imageUrl?: string | null;
 };
 
 export type ResolvedSelection = {
@@ -115,6 +131,8 @@ export type ResolvedSelection = {
   brand: string;
   image?: string;
   availability: 'available' | 'out_of_stock';
+  /** DD-CAT-02 S2: only present when `show_prices_in_home` is active. */
+  priceLabel?: string;
 };
 
 export type ResolvedSelections = {
@@ -635,14 +653,21 @@ export type ProductCatalogReader = Pick<PrismaClient, 'product'>;
 
 /**
  * Reads the published catalog (one query). Soft-deleted rows are excluded and
- * only the four fields the Home needs are selected.
+ * only the fields the Home needs are selected. `priceLabel` is read here but
+ * emitted by `resolveSelections` only when the Home price flag is active.
  */
 export async function loadPublishedCatalog(
   prisma: ProductCatalogReader,
 ): Promise<Map<string, CatalogCard>> {
   const rows = await prisma.product.findMany({
     where: { published: true, deletedAt: null },
-    select: { slug: true, name: true, brand: true, available: true },
+    select: {
+      slug: true,
+      name: true,
+      brand: true,
+      available: true,
+      priceLabel: true,
+    },
   });
   return new Map(rows.map((row) => [row.slug, row]));
 }
@@ -686,6 +711,14 @@ export type ResolveSelectionsOptions = {
   requestId?: string;
   /** Test seam for the orphan log; production logs a PII-free JSON line. */
   log?: (entry: Record<string, unknown>) => void;
+  /**
+   * DD-CAT-02 S2: when true, emits `priceLabel` and the gallery cover
+   * (`position=1`) instead of the raw `app_config` image. Off by default so
+   * `HOME-E2E-20` keeps the DD-CAT-01 behaviour.
+   */
+  includePrice?: boolean;
+  /** Gallery rows by slug, read in one batch only when `includePrice` is on. */
+  galleries?: ReadonlyMap<string, readonly GalleryRow[]>;
 };
 
 function readSelectionSlug(value: unknown): string | null {
@@ -693,10 +726,18 @@ function readSelectionSlug(value: unknown): string | null {
   return parseSlug(value.slug);
 }
 
+/** Cover image of a product gallery: the assignment with `position=1`. */
+function coverImageUrl(rows: readonly GalleryRow[] | undefined): string | null {
+  if (rows === undefined) return null;
+  const cover = rows.find((row) => row.position === 1);
+  return cover?.media.url ?? null;
+}
+
 /**
  * Crosses `app_config.selections` with the published catalog. Orphan or
  * unpublished slugs are omitted and logged without PII; the catalog decides
- * name/brand/availability, and `priceLabel` is never emitted (RF-CAT-06).
+ * name/brand/availability. `priceLabel` is emitted only with
+ * `includePrice` (DD-CAT-02 S2).
  */
 export function resolveSelections(
   raw: unknown,
@@ -706,6 +747,7 @@ export function resolveSelections(
   const log = options.log ?? ((entry) => console.warn(JSON.stringify(entry)));
   const requestId = options.requestId ?? crypto.randomUUID();
   const record = isRecord(raw) ? raw : {};
+  const includePrice = options.includePrice === true;
 
   const resolveList = (value: unknown): ResolvedSelection[] => {
     if (!Array.isArray(value)) return [];
@@ -723,13 +765,22 @@ export function resolveSelections(
         });
         continue;
       }
-      const image = isRecord(item) ? parseLocalImagePath(item.image) : null;
+      const configuredImage = isRecord(item) ? parseLocalImagePath(item.image) : null;
+      // With the flag on the gallery cover wins; the configured image remains
+      // a graceful fallback when the product has no gallery yet.
+      const galleryImage = includePrice ? coverImageUrl(options.galleries?.get(slug)) : null;
+      const image = galleryImage ?? configuredImage;
+      const priceLabel =
+        includePrice && card.priceLabel !== null && card.priceLabel.trim().length > 0
+          ? card.priceLabel
+          : null;
       resolved.push({
         slug,
         name: card.name,
         brand: card.brand,
         ...(image === null ? {} : { image }),
         availability: card.available ? 'available' : 'out_of_stock',
+        ...(priceLabel === null ? {} : { priceLabel }),
       });
     }
     return resolved;
@@ -741,14 +792,26 @@ export function resolveSelections(
   };
 }
 
+/**
+ * Unique, valid slugs carried by the curated selections. Used to batch the
+ * gallery read when the Home price flag is active.
+ */
+export function collectSelectableSlugs(raw: unknown): string[] {
+  if (!isRecord(raw)) return [];
+  const slugs = new Set<string>();
+  for (const value of [raw.mas_vendidos, raw.mas_referenciados]) {
+    if (!Array.isArray(value)) continue;
+    for (const item of value) {
+      const slug = readSelectionSlug(item);
+      if (slug !== null) slugs.add(slug);
+    }
+  }
+  return [...slugs];
+}
+
 /** True when at least one selection item carries a slug worth resolving. */
 export function hasSelectableSlug(raw: unknown): boolean {
-  if (!isRecord(raw)) return false;
-  return [raw.mas_vendidos, raw.mas_referenciados].some(
-    (value) =>
-      Array.isArray(value) &&
-      value.some((item) => readSelectionSlug(item) !== null),
-  );
+  return collectSelectableSlugs(raw).length > 0;
 }
 
 /**
@@ -846,7 +909,133 @@ export type ProductPageData = {
   product: ProductPageProduct;
   gallery: GalleryItemDto[];
   reviews: ProductPageReviews;
+  /** DD-CAT-02 S1: up to four published products from the same brand. */
+  related: ProductCardData[];
 };
+
+/** Minimal candidate shape the pure cross-sell ordering works on. */
+export type CrossSellCandidate = {
+  slug: string;
+  name: string;
+  brand: string;
+  available: boolean;
+  priceLabel: string | null;
+  createdAt: Date;
+};
+
+export type CrossSellCurrent = Pick<CrossSellCandidate, 'slug' | 'brand'>;
+
+export type CrossSellReader = Pick<PrismaClient, 'product' | 'mediaAssignment'>;
+
+export const CROSS_SELL_LIMIT = 4;
+
+/**
+ * Pure DD-CAT-02 S1 ordering: same brand first, then available products, then
+ * the newest. The current product is excluded and the result is capped at
+ * `limit` (default 4). Ties fall back to the slug so the order is stable.
+ */
+export function buildCrossSell(
+  candidates: readonly CrossSellCandidate[],
+  current: CrossSellCurrent,
+  limit = CROSS_SELL_LIMIT,
+): ProductCardData[] {
+  if (limit <= 0) return [];
+  return [...candidates]
+    .filter((candidate) => candidate.slug !== current.slug)
+    .sort((left, right) => {
+      const brandDelta =
+        Number(right.brand === current.brand) - Number(left.brand === current.brand);
+      if (brandDelta !== 0) return brandDelta;
+      const availabilityDelta = Number(right.available) - Number(left.available);
+      if (availabilityDelta !== 0) return availabilityDelta;
+      const dateDelta = right.createdAt.getTime() - left.createdAt.getTime();
+      if (dateDelta !== 0) return dateDelta;
+      return left.slug.localeCompare(right.slug);
+    })
+    .slice(0, limit)
+    .map((candidate) => ({
+      slug: candidate.slug,
+      name: candidate.name,
+      brand: candidate.brand,
+      availability: candidate.available ? ('available' as const) : ('out_of_stock' as const),
+      ...(candidate.priceLabel === null || candidate.priceLabel.trim().length === 0
+        ? {}
+        : { priceLabel: candidate.priceLabel }),
+    }));
+}
+
+/** One query: published, non-deleted products other than the current one. */
+async function loadCrossSellCandidates(
+  prisma: CrossSellReader,
+  currentSlug: string,
+): Promise<CrossSellCandidate[]> {
+  return prisma.product.findMany({
+    where: { published: true, deletedAt: null, slug: { not: currentSlug } },
+    orderBy: [{ createdAt: 'desc' }, { slug: 'asc' }],
+    select: {
+      slug: true,
+      name: true,
+      brand: true,
+      available: true,
+      priceLabel: true,
+      createdAt: true,
+    },
+  });
+}
+
+/**
+ * Reads the cross-sell candidates (one query), orders them purely and attaches
+ * the gallery cover in a single batch read. A candidate read failure degrades
+ * to an empty list; a gallery failure keeps the cards without images.
+ */
+export async function loadCrossSell(
+  prisma: CrossSellReader,
+  current: CrossSellCurrent,
+  options: { limit?: number; log?: (entry: Record<string, unknown>) => void } = {},
+): Promise<ProductCardData[]> {
+  const limit = options.limit ?? CROSS_SELL_LIMIT;
+  if (limit <= 0) return [];
+  const log = options.log ?? ((entry) => console.warn(JSON.stringify(entry)));
+
+  let candidates: CrossSellCandidate[];
+  try {
+    candidates = await loadCrossSellCandidates(prisma, current.slug);
+  } catch (error) {
+    log({
+      component: 'loadCrossSell',
+      event: 'cross_sell_read_failed',
+      productSlug: current.slug,
+      errorType: safeErrorType(error),
+    });
+    return [];
+  }
+
+  const cards = buildCrossSell(candidates, current, limit);
+  if (cards.length === 0) return [];
+
+  let galleries: ReadonlyMap<string, readonly GalleryRow[]> = new Map();
+  try {
+    galleries = await loadProductGalleries(
+      prisma,
+      cards.map((card) => card.slug),
+    );
+  } catch (error) {
+    // Cards without images are still useful; the sheet is never blocked by a
+    // recommendation image.
+    log({
+      component: 'loadCrossSell',
+      event: 'cross_sell_gallery_read_failed',
+      productSlug: current.slug,
+      errorType: safeErrorType(error),
+    });
+    return cards;
+  }
+
+  return cards.map((card) => {
+    const cover = coverImageUrl(galleries.get(card.slug));
+    return cover === null ? card : { ...card, image: cover };
+  });
+}
 
 export type ProductPageReader = Pick<PrismaClient, 'product' | 'mediaAssignment' | 'review'>;
 
@@ -913,10 +1102,35 @@ export async function loadPublishedProductBySlug(
   });
   if (row === null) return null;
 
-  const galleries = await loadProductGalleries(prisma, [row.slug]);
+  // DD-CAT-02 S1: candidates are read before the gallery batch so the sheet
+  // and the cross-sell share one gallery query (RNF-F2-01: five queries max).
+  // A cross-sell failure degrades silently; the sheet itself is unaffected.
+  let candidates: CrossSellCandidate[] = [];
+  try {
+    candidates = await loadCrossSellCandidates(prisma, row.slug);
+  } catch (error) {
+    const log = options.log ?? ((entry) => console.warn(JSON.stringify(entry)));
+    log({
+      component: 'loadPublishedProductBySlug',
+      event: 'cross_sell_read_failed',
+      requestId: options.requestId ?? crypto.randomUUID(),
+      productSlug: row.slug,
+      errorType: safeErrorType(error),
+    });
+  }
+
+  const related = buildCrossSell(candidates, { slug: row.slug, brand: row.brand });
+  const galleries = await loadProductGalleries(prisma, [
+    row.slug,
+    ...related.map((card) => card.slug),
+  ]);
   const gallery = [...(galleries.get(row.slug) ?? [])]
     .sort((left, right) => left.position - right.position)
     .map(toGalleryItemDto);
+  const relatedWithImages = related.map((card) => {
+    const cover = coverImageUrl(galleries.get(card.slug));
+    return cover === null ? card : { ...card, image: cover };
+  });
 
   let reviews: ProductPageReviews = {
     summary: EMPTY_REVIEW_SUMMARY,
@@ -988,6 +1202,7 @@ export async function loadPublishedProductBySlug(
     },
     gallery,
     reviews,
+    related: relatedWithImages,
   };
 }
 

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const prismaMock = vi.hoisted(() => ({
   appConfigFindMany: vi.fn(),
   productFindMany: vi.fn(),
+  mediaAssignmentFindMany: vi.fn(),
 }));
 
 vi.mock('server-only', () => ({}));
@@ -10,6 +11,7 @@ vi.mock('@prisma/client', () => ({
   PrismaClient: class {
     appConfig = { findMany: prismaMock.appConfigFindMany };
     product = { findMany: prismaMock.productFindMany };
+    mediaAssignment = { findMany: prismaMock.mediaAssignmentFindMany };
   },
 }));
 
@@ -19,6 +21,7 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   prismaMock.appConfigFindMany.mockReset();
   prismaMock.productFindMany.mockReset();
+  prismaMock.mediaAssignmentFindMany.mockReset();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -79,6 +82,7 @@ describe('loadHomeContent degradation', () => {
       ],
       storesAvailable: false,
       selections: { masVendidos: [], masReferenciados: [] },
+      showPricesInHome: false,
       legalLinks: [],
     });
     expect(prismaMock.appConfigFindMany).not.toHaveBeenCalled();
@@ -141,6 +145,7 @@ describe('loadHomeContent degradation', () => {
             'facebook_url',
             'stores',
             'selections',
+            'show_prices_in_home',
           ],
         },
       },
@@ -233,6 +238,165 @@ describe('curated selection resolution against products', () => {
     });
     expect(warning).not.toContain('db.internal');
     expect(warning).not.toContain('does not exist');
+  });
+});
+
+describe('show_prices_in_home (DD-CAT-02 S2)', () => {
+  function galleryRow(position: number, url: string) {
+    return {
+      mediaId: '223e4567-e89b-12d3-a456-426614174000',
+      position,
+      alt: null,
+      refKey: 'crema-facial',
+      media: {
+        url,
+        mimeType: 'image/jpeg',
+        width: 800,
+        height: 800,
+        bytes: 1000,
+      },
+    };
+  }
+
+  it('stays off when the key is absent, malformed or false', () => {
+    expect(buildHomeContent({}).showPricesInHome).toBe(false);
+    expect(buildHomeContent({ show_prices_in_home: false }).showPricesInHome).toBe(false);
+    expect(buildHomeContent({ show_prices_in_home: 'false' }).showPricesInHome).toBe(false);
+    expect(buildHomeContent({ show_prices_in_home: 'yes' }).showPricesInHome).toBe(false);
+    expect(buildHomeContent({ show_prices_in_home: 1 }).showPricesInHome).toBe(false);
+    expect(buildHomeContent({ show_prices_in_home: true }).showPricesInHome).toBe(true);
+    expect(buildHomeContent({ show_prices_in_home: ' true ' }).showPricesInHome).toBe(true);
+  });
+
+  it('emits priceLabel and the gallery cover only when the flag is on', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://synthetic-only');
+    prismaMock.appConfigFindMany.mockResolvedValue([
+      {
+        key: 'selections',
+        value: {
+          mas_vendidos: [{ slug: 'crema-facial', image: '/images/configurada.jpg' }],
+          mas_referenciados: [],
+        },
+      },
+      { key: 'show_prices_in_home', value: true },
+    ]);
+    prismaMock.productFindMany.mockResolvedValue([
+      {
+        slug: 'crema-facial',
+        name: 'Crema facial',
+        brand: "D'Adriana",
+        available: true,
+        priceLabel: '$ 45.000',
+      },
+    ]);
+    prismaMock.mediaAssignmentFindMany.mockResolvedValue([
+      galleryRow(2, 'https://cdn.example/2.jpg'),
+      galleryRow(1, 'https://cdn.example/1.jpg'),
+    ]);
+
+    const content = await loadHomeContent();
+
+    expect(content.showPricesInHome).toBe(true);
+    expect(content.selections.masVendidos).toEqual([
+      {
+        slug: 'crema-facial',
+        name: 'Crema facial',
+        brand: "D'Adriana",
+        image: 'https://cdn.example/1.jpg',
+        availability: 'available',
+        priceLabel: '$ 45.000',
+      },
+    ]);
+    expect(prismaMock.mediaAssignmentFindMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the DD-CAT-01 path (no price, no gallery read) when the flag is off', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://synthetic-only');
+    prismaMock.appConfigFindMany.mockResolvedValue([
+      {
+        key: 'selections',
+        value: {
+          mas_vendidos: [{ slug: 'crema-facial', image: '/images/configurada.jpg' }],
+          mas_referenciados: [],
+        },
+      },
+      { key: 'show_prices_in_home', value: false },
+    ]);
+    prismaMock.productFindMany.mockResolvedValue([
+      {
+        slug: 'crema-facial',
+        name: 'Crema facial',
+        brand: "D'Adriana",
+        available: true,
+        priceLabel: '$ 45.000',
+      },
+    ]);
+
+    const content = await loadHomeContent();
+
+    expect(content.showPricesInHome).toBe(false);
+    expect(content.selections.masVendidos).toEqual([
+      {
+        slug: 'crema-facial',
+        name: 'Crema facial',
+        brand: "D'Adriana",
+        image: '/images/configurada.jpg',
+        availability: 'available',
+      },
+    ]);
+    expect(JSON.stringify(content.selections)).not.toContain('priceLabel');
+    expect(prismaMock.mediaAssignmentFindMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps prices and selections when the gallery read fails', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://synthetic-only');
+    prismaMock.appConfigFindMany.mockResolvedValue([
+      {
+        key: 'selections',
+        value: {
+          mas_vendidos: [{ slug: 'crema-facial', image: '/images/configurada.jpg' }],
+          mas_referenciados: [],
+        },
+      },
+      { key: 'show_prices_in_home', value: true },
+    ]);
+    prismaMock.productFindMany.mockResolvedValue([
+      {
+        slug: 'crema-facial',
+        name: 'Crema facial',
+        brand: "D'Adriana",
+        available: true,
+        priceLabel: '$ 45.000',
+      },
+    ]);
+    prismaMock.mediaAssignmentFindMany.mockRejectedValue(new Error('boom'));
+
+    const content = await loadHomeContent();
+
+    expect(content.selections.masVendidos[0]).toMatchObject({
+      slug: 'crema-facial',
+      priceLabel: '$ 45.000',
+      image: '/images/configurada.jpg',
+    });
+    const warning = lastWarning();
+    expect(JSON.parse(warning)).toMatchObject({
+      event: 'gallery_read_failed',
+      errorType: 'Error',
+    });
+  });
+
+  it('does not read galleries when the flag is on but there is nothing to resolve', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://synthetic-only');
+    prismaMock.appConfigFindMany.mockResolvedValue([
+      { key: 'show_prices_in_home', value: true },
+      { key: 'selections', value: { mas_vendidos: [], mas_referenciados: [] } },
+    ]);
+
+    const content = await loadHomeContent();
+
+    expect(content.showPricesInHome).toBe(true);
+    expect(prismaMock.productFindMany).not.toHaveBeenCalled();
+    expect(prismaMock.mediaAssignmentFindMany).not.toHaveBeenCalled();
   });
 });
 

@@ -1,0 +1,206 @@
+// DD-CAT-02 section 9.1: pure analytics event contract.
+//
+// F2 defines the payloads and the dataLayer hooks only. F3 wires GA4 and
+// Consent Mode v2; until then these helpers are no-ops when no dataLayer
+// exists. The payloads never carry PII or `utm_*` parameters, and the fixed
+// shapes below make it impossible to smuggle a tracking parameter through.
+
+export type AnalyticsCtaState = 'available' | 'unavailable';
+
+export type WhatsappClickEvent = {
+  event: 'whatsapp_click';
+  item_id: string;
+  item_name: string;
+  cta_state: AnalyticsCtaState;
+};
+
+export type ProductViewItem = {
+  item_id: string;
+  item_name?: string;
+  item_brand?: string;
+  price?: string;
+};
+
+export type ProductViewEvent = {
+  event: 'view_item';
+  items: ProductViewItem[];
+};
+
+export type PdpViewLog = {
+  component: 'analytics-events';
+  event: 'pdp_view';
+  item_id: string;
+  item_name?: string;
+  item_brand?: string;
+  requestId?: string;
+};
+
+export type WhatsappCtaUnavailableLog = {
+  component: 'analytics-events';
+  event: 'whatsapp_cta_unavailable';
+  productSlug: string;
+};
+
+export type AnalyticsEvent = WhatsappClickEvent | ProductViewEvent;
+
+export type AnalyticsProductItemInput = {
+  item_id: unknown;
+  item_name?: unknown;
+  item_brand?: unknown;
+  price?: unknown;
+};
+
+export type PdpViewInput = {
+  item_id: unknown;
+  item_name?: unknown;
+  item_brand?: unknown;
+  requestId?: unknown;
+};
+
+export type PdpViewLogger = (line: string) => void;
+
+const MAX_ID_LENGTH = 180;
+const MAX_NAME_LENGTH = 200;
+const MAX_BRAND_LENGTH = 120;
+const MAX_PRICE_LENGTH = 60;
+const MAX_REQUEST_ID_LENGTH = 120;
+
+/** Trims, removes control characters and caps the length; null when empty. */
+function sanitizeText(value: unknown, maxLength: number): string | null {
+  if (typeof value !== 'string') return null;
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  if (cleaned.length === 0) return null;
+  return cleaned.slice(0, maxLength);
+}
+
+function sanitizeId(value: unknown): string | null {
+  return sanitizeText(value, MAX_ID_LENGTH);
+}
+
+function sanitizeCtaState(value: unknown): AnalyticsCtaState | null {
+  return value === 'available' || value === 'unavailable' ? value : null;
+}
+
+function getDataLayer(): unknown[] | null {
+  if (typeof window === 'undefined') return null;
+  const candidate = (window as unknown as { dataLayer?: unknown }).dataLayer;
+  return Array.isArray(candidate) ? candidate : null;
+}
+
+/**
+ * Pushes a validated event to `window.dataLayer`. Returns false when there is
+ * no dataLayer (SSR, tests, or a storefront without a container): the caller
+ * never depends on the push for navigation or rendering.
+ */
+export function pushAnalyticsEvent(event: AnalyticsEvent): boolean {
+  const layer = getDataLayer();
+  if (layer === null) return false;
+  layer.push(event);
+  return true;
+}
+
+/**
+ * `whatsapp_click` contract: the CTA state is the only allowed enum and the
+ * item name is a product name, never a person. Returns null (and pushes
+ * nothing) for a malformed payload.
+ */
+export function trackWhatsappClick(input: {
+  item_id: unknown;
+  item_name: unknown;
+  cta_state: unknown;
+}): WhatsappClickEvent | null {
+  const itemId = sanitizeId(input.item_id);
+  const itemName = sanitizeText(input.item_name, MAX_NAME_LENGTH);
+  const ctaState = sanitizeCtaState(input.cta_state);
+  if (itemId === null || itemName === null || ctaState === null) return null;
+
+  const event: WhatsappClickEvent = {
+    event: 'whatsapp_click',
+    item_id: itemId,
+    item_name: itemName,
+    cta_state: ctaState,
+  };
+  pushAnalyticsEvent(event);
+  return event;
+}
+
+/**
+ * `view_item` contract: one event with the product items rendered on the
+ * sheet. Invalid items are dropped; an empty list pushes nothing.
+ */
+export function trackProductView(
+  items: readonly AnalyticsProductItemInput[],
+): ProductViewEvent | null {
+  if (!Array.isArray(items) || items.length === 0) return null;
+
+  const normalized: ProductViewItem[] = [];
+  for (const item of items) {
+    if (typeof item !== 'object' || item === null) continue;
+    const itemId = sanitizeId(item.item_id);
+    if (itemId === null) continue;
+
+    const entry: ProductViewItem = { item_id: itemId };
+    const name = sanitizeText(item.item_name, MAX_NAME_LENGTH);
+    const brand = sanitizeText(item.item_brand, MAX_BRAND_LENGTH);
+    const price = sanitizeText(item.price, MAX_PRICE_LENGTH);
+    if (name !== null) entry.item_name = name;
+    if (brand !== null) entry.item_brand = brand;
+    if (price !== null) entry.price = price;
+    normalized.push(entry);
+  }
+
+  if (normalized.length === 0) return null;
+  const event: ProductViewEvent = { event: 'view_item', items: normalized };
+  pushAnalyticsEvent(event);
+  return event;
+}
+
+/**
+ * `pdp_view` server log: one PII-free JSON line per sheet request. This is the
+ * source of truth for `view_item` volume while GA4 is not instrumented (F3).
+ */
+export function trackPdpView(
+  input: PdpViewInput,
+  log: PdpViewLogger = (line) => console.info(line),
+): PdpViewLog | null {
+  if (typeof input !== 'object' || input === null) return null;
+  const itemId = sanitizeId(input.item_id);
+  if (itemId === null) return null;
+
+  const entry: PdpViewLog = {
+    component: 'analytics-events',
+    event: 'pdp_view',
+    item_id: itemId,
+  };
+  const name = sanitizeText(input.item_name, MAX_NAME_LENGTH);
+  const brand = sanitizeText(input.item_brand, MAX_BRAND_LENGTH);
+  const requestId = sanitizeText(input.requestId, MAX_REQUEST_ID_LENGTH);
+  if (name !== null) entry.item_name = name;
+  if (brand !== null) entry.item_brand = brand;
+  if (requestId !== null) entry.requestId = requestId;
+
+  log(JSON.stringify(entry));
+  return entry;
+}
+
+/**
+ * DD-CAT-02 §4.5.2: the PDP logs one PII-free `whatsapp_cta_unavailable` line
+ * per request when no valid number is configured, so the missing CTA is
+ * measurable without rendering a dead link. The slug is sanitized and an
+ * invalid one logs nothing.
+ */
+export function logWhatsappCtaUnavailable(
+  productSlug: unknown,
+  log: (line: string) => void = (line) => console.warn(line),
+): WhatsappCtaUnavailableLog | null {
+  const slug = sanitizeId(productSlug);
+  if (slug === null) return null;
+
+  const entry: WhatsappCtaUnavailableLog = {
+    component: 'analytics-events',
+    event: 'whatsapp_cta_unavailable',
+    productSlug: slug,
+  };
+  log(JSON.stringify(entry));
+  return entry;
+}

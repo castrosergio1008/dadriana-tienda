@@ -22,13 +22,15 @@ type ConfigKey =
   | 'instagram_url'
   | 'facebook_url'
   | 'stores'
-  | 'selections';
+  | 'selections'
+  | 'show_prices_in_home';
 
 const VALID_CONFIG: Record<ConfigKey, Prisma.InputJsonValue> = {
   whatsapp_number: '573001234567',
   instagram_url: 'https://www.instagram.com/dadriana_test',
   facebook_url: 'https://www.facebook.com/dadriana.test',
   stores: [],
+  show_prices_in_home: false,
   selections: {
     mas_vendidos: [
       {
@@ -101,6 +103,7 @@ async function restoreProductFixtures(): Promise<void> {
         brand: fixture.brand,
         available: fixture.available,
         published: fixture.published,
+        priceLabel: null,
         deletedAt: null,
       },
     });
@@ -203,5 +206,70 @@ describe('loadHomeContent against app_config', () => {
       },
     ]);
     expect(JSON.stringify(content.selections)).not.toContain('priceLabel');
+  });
+
+  it('emits priceLabel and the gallery cover only with show_prices_in_home=true', async () => {
+    const mediaId = 'bbbbbbbb-0000-4000-8000-000000000001';
+    const mediaUrl = `https://pub-example.r2.dev/media/${mediaId}/original.jpg`;
+
+    await upsertConfig('show_prices_in_home', true);
+    await getPrisma().product.update({
+      where: { slug: 'fixture-serum-qa' },
+      data: { priceLabel: '$ 45.000' },
+    });
+    await getPrisma().media.upsert({
+      where: { id: mediaId },
+      create: {
+        id: mediaId,
+        storageKey: `media/${mediaId}/original.jpg`,
+        url: mediaUrl,
+        mimeType: 'image/jpeg',
+        width: 800,
+        height: 800,
+        bytes: 1000,
+        alt: 'Sérum sintético',
+        checksum: mediaId.replace(/-/g, ''),
+      },
+      update: { url: mediaUrl },
+    });
+    await getPrisma().mediaAssignment.upsert({
+      where: {
+        scope_slot_refKey_position: {
+          scope: 'PRODUCT',
+          slot: 'PRODUCT_GALLERY',
+          refKey: 'fixture-serum-qa',
+          position: 1,
+        },
+      },
+      create: {
+        mediaId,
+        scope: 'PRODUCT',
+        slot: 'PRODUCT_GALLERY',
+        refKey: 'fixture-serum-qa',
+        position: 1,
+        alt: 'Sérum sintético',
+      },
+      update: { mediaId, alt: 'Sérum sintético' },
+    });
+
+    try {
+      const content = await loadHomeContent();
+
+      expect(content.showPricesInHome).toBe(true);
+      expect(content.selections.masVendidos[0]).toEqual({
+        slug: 'fixture-serum-qa',
+        name: 'Sérum sintético QA',
+        brand: "D'Adriana",
+        image: mediaUrl,
+        availability: 'available',
+        priceLabel: '$ 45.000',
+      });
+    } finally {
+      await getPrisma().mediaAssignment.deleteMany({
+        where: { refKey: 'fixture-serum-qa', slot: 'PRODUCT_GALLERY' },
+      });
+      await getPrisma().media.deleteMany({ where: { id: mediaId } });
+      await upsertConfig('show_prices_in_home', false);
+    }
   });
 });

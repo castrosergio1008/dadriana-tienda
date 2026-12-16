@@ -84,6 +84,13 @@ export default defineConfig({
           branches: 85,
           functions: 90,
         },
+        // DD-CAT-02 section 7: the pure event contract is public-facing and
+        // must keep the same >=90% line gate as the other new modules.
+        'lib/analytics-events.ts': {
+          lines: 90,
+          branches: 85,
+          functions: 90,
+        },
       },
     },
   },

@@ -6,6 +6,8 @@ type CuratedCarouselProps = {
   title: string;
   items: ProductCardData[];
   label?: string;
+  /** DD-CAT-02 S2: forwarded from `app_config.show_prices_in_home`. */
+  showPrice?: boolean;
 };
 
 export function CuratedCarousel({
@@ -13,6 +15,7 @@ export function CuratedCarousel({
   title,
   items,
   label,
+  showPrice,
 }: CuratedCarouselProps) {
   if (items.length === 0) return null;
 
@@ -31,7 +34,7 @@ export function CuratedCarousel({
         >
           {items.map((product) => (
             <li key={product.slug} className="snap-start">
-              <ProductCard product={product} />
+              <ProductCard product={product} showPrice={showPrice} />
             </li>
           ))}
         </ul>

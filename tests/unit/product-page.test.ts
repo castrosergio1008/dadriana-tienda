@@ -66,7 +66,10 @@ function reviewRow(overrides: Record<string, unknown> = {}) {
 
 function reader(overrides: Record<string, unknown> = {}): ProductPageReader {
   return {
-    product: { findFirst: vi.fn().mockResolvedValue(productRow()) },
+    product: {
+      findFirst: vi.fn().mockResolvedValue(productRow()),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     mediaAssignment: { findMany: vi.fn().mockResolvedValue([galleryRow()]) },
     review: {
       groupBy: vi.fn().mockResolvedValue([{ rating: 5, _count: { _all: 2 } }]),
@@ -74,6 +77,18 @@ function reader(overrides: Record<string, unknown> = {}): ProductPageReader {
     },
     ...overrides,
   } as unknown as ProductPageReader;
+}
+
+function candidateRow(overrides: Record<string, unknown> = {}) {
+  return {
+    slug: 'serum-facial',
+    name: 'Sérum facial',
+    brand: "D'Adriana",
+    available: true,
+    priceLabel: '$ 30.000',
+    createdAt: new Date('2026-12-05T10:00:00.000Z'),
+    ...overrides,
+  };
 }
 
 describe('loadPublishedProductBySlug', () => {
@@ -124,8 +139,85 @@ describe('loadPublishedProductBySlug', () => {
     expect(data?.reviews.totalApproved).toBe(3);
     expect(data?.reviews.items[0]?.createdAt).toBe('2026-12-15');
     expect(JSON.stringify(data?.reviews.items)).not.toContain('authorEmail');
+    expect(data?.related).toEqual([]);
     expect(prisma.review.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ take: PUBLIC_REVIEW_LIMIT }),
+    );
+  });
+
+  it('exposes the cross-sell with gallery covers from the same brand', async () => {
+    const prisma = reader({
+      product: {
+        findFirst: vi.fn().mockResolvedValue(productRow()),
+        findMany: vi.fn().mockResolvedValue([
+          candidateRow({ slug: 'serum-facial' }),
+          candidateRow({
+            slug: 'otra-marca',
+            brand: 'Otra',
+            createdAt: new Date('2026-12-10T10:00:00.000Z'),
+          }),
+        ]),
+      },
+      mediaAssignment: {
+        findMany: vi.fn().mockResolvedValue([
+          galleryRow({ position: 1, refKey: 'crema-facial' }),
+          galleryRow({
+            position: 1,
+            refKey: 'serum-facial',
+            media: {
+              url: 'https://pub-example.r2.dev/serum.jpg',
+              mimeType: 'image/jpeg',
+              width: 800,
+              height: 800,
+              bytes: 1000,
+            },
+          }),
+        ]),
+      },
+    });
+
+    const data = await loadPublishedProductBySlug(prisma, 'crema-facial');
+
+    expect(data?.related.map((card) => card.slug)).toEqual([
+      'serum-facial',
+      'otra-marca',
+    ]);
+    expect(data?.related[0]).toEqual({
+      slug: 'serum-facial',
+      name: 'Sérum facial',
+      brand: "D'Adriana",
+      availability: 'available',
+      priceLabel: '$ 30.000',
+      image: 'https://pub-example.r2.dev/serum.jpg',
+    });
+    // One gallery query for the sheet and the cross-sell (RNF-F2-01).
+    expect(prisma.mediaAssignment.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('degrades the cross-sell to an empty list without breaking the sheet', async () => {
+    const log = vi.fn();
+    const prisma = reader({
+      product: {
+        findFirst: vi.fn().mockResolvedValue(productRow()),
+        findMany: vi.fn().mockRejectedValue(new Error('boom')),
+      },
+    });
+
+    const data = await loadPublishedProductBySlug(prisma, 'crema-facial', {
+      log,
+      requestId: 'req-cross',
+    });
+
+    expect(data?.product.slug).toBe('crema-facial');
+    expect(data?.related).toEqual([]);
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        component: 'loadPublishedProductBySlug',
+        event: 'cross_sell_read_failed',
+        requestId: 'req-cross',
+        productSlug: 'crema-facial',
+        errorType: 'Error',
+      }),
     );
   });
 

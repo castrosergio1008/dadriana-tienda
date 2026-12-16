@@ -57,6 +57,7 @@ export default async function HomePage() {
             title="Más vendidos"
             label="Más vendidos, selección de la tienda"
             items={content.selections.masVendidos}
+            showPrice={content.showPricesInHome}
           />
         </SectionFrame>
 
@@ -66,6 +67,7 @@ export default async function HomePage() {
             title="Más referenciados"
             label="Más referenciados, selección de la tienda"
             items={content.selections.masReferenciados}
+            showPrice={content.showPricesInHome}
           />
         </SectionFrame>
 

@@ -3,7 +3,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 
+import { ProductCard } from '@/components/ProductCard';
 import { ReviewStars } from '@/components/ReviewStars';
+import { trackPdpView, logWhatsappCtaUnavailable } from '@/lib/analytics-events';
 import { getLocalHomeMedia } from '@/lib/home-media';
 import { getMediaRuntime } from '@/lib/media-runtime';
 import {
@@ -23,6 +25,7 @@ import { buildWhatsappCta } from '@/lib/whatsapp-cta';
 import { ProductGallery } from './ProductGallery';
 import { ReviewEmptyCta } from './ReviewEmptyCta';
 import { ReviewForm } from './ReviewForm';
+import { WhatsAppOrderCta } from './WhatsAppOrderCta';
 
 // DD-CAT-02: app_config and reviews change without a rebuild, so the sheet is
 // rendered per request (correctness over caching; ISR is F3 debt D-F2-16).
@@ -76,20 +79,6 @@ export async function generateMetadata({ params }: PageParams): Promise<Metadata
     };
   }
   return buildProductMetadata(seoInput(data));
-}
-
-function WhatsAppIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      focusable="false"
-      className={className}
-    >
-      <path d="M12.04 2c-5.46 0-9.9 4.44-9.9 9.9 0 1.75.46 3.45 1.32 4.95L2 22l5.3-1.38a9.87 9.87 0 0 0 4.74 1.21h.01c5.46 0 9.9-4.44 9.9-9.9 0-2.64-1.03-5.13-2.9-7.01A9.83 9.83 0 0 0 12.04 2zm0 1.8c2.16 0 4.19.84 5.72 2.37a8.06 8.06 0 0 1 2.37 5.72c0 4.47-3.64 8.1-8.1 8.1a8.1 8.1 0 0 1-4.13-1.13l-.3-.18-3.02.79.8-2.94-.19-.31a8.06 8.06 0 0 1-1.25-4.33c0-4.47 3.64-8.1 8.1-8.1zm-3.5 4.04c-.17 0-.44.06-.67.31-.23.25-.88.86-.88 2.1 0 1.24.9 2.43 1.03 2.6.13.17 1.77 2.7 4.28 3.79.6.26 1.07.41 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.18.2-.58.2-1.07.14-1.18-.06-.1-.23-.16-.48-.29-.25-.12-1.47-.72-1.7-.8-.23-.09-.39-.13-.56.12-.17.25-.64.8-.78.97-.14.16-.29.18-.54.06a6.6 6.6 0 0 1-1.95-1.21 7.3 7.3 0 0 1-1.36-1.69c-.14-.25-.02-.38.11-.51.11-.11.25-.29.37-.43.12-.14.16-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.55-1.33-.76-1.82-.2-.48-.4-.41-.55-.42l-.47-.01z" />
-    </svg>
-  );
 }
 
 function ReviewSummarySection({ data }: { data: ProductPageData }) {
@@ -185,6 +174,14 @@ export default async function ProductoPage({ params }: PageParams) {
   const data = await loadProductPage(slug);
   if (data === null) notFound();
 
+  // DD-CAT-02 section 9.1: one PII-free server log per sheet request. This is
+  // the source of truth for `view_item` volume until GA4 is wired in F3.
+  trackPdpView({
+    item_id: data.product.slug,
+    item_name: data.product.name,
+    item_brand: data.product.brand,
+  });
+
   const runtime = getMediaRuntime();
   const whatsappNumber = await loadWhatsappNumber();
   const jsonLd = serializeProductJsonLd(buildProductJsonLd(seoInput(data)));
@@ -197,6 +194,12 @@ export default async function ProductoPage({ params }: PageParams) {
     priceLabel: product.priceLabel,
     available: product.available,
   });
+
+  // DD-CAT-02 §4.5.2: no valid number means no CTA at all. The missing CTA is
+  // still measurable through one PII-free server log per request.
+  if (cta === null) {
+    logWhatsappCtaUnavailable(product.slug);
+  }
 
   const skinLabels = product.skinTypes.map((value) => SKIN_TYPE_LABELS[value]);
   const usageLabels = product.usageTypes.map((value) => USAGE_TYPE_LABELS[value]);
@@ -299,16 +302,13 @@ export default async function ProductoPage({ params }: PageParams) {
 
           {cta !== null ? (
             <div>
-              <a
+              <WhatsAppOrderCta
                 href={cta.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="whatsapp-cta"
-                className="inline-flex items-center gap-2 rounded-pill bg-primary px-6 py-3 text-sm font-semibold text-white transition-colors duration-200 hover:bg-primary-hover"
-              >
-                <WhatsAppIcon className="h-5 w-5" />
-                {cta.label}
-              </a>
+                label={cta.label}
+                itemId={product.slug}
+                itemName={product.name}
+                ctaState={product.available ? 'available' : 'unavailable'}
+              />
               <p className="mt-2 text-xs text-ink/70">
                 La compra se cierra por WhatsApp; no hay pago en línea.
               </p>
@@ -413,6 +413,28 @@ export default async function ProductoPage({ params }: PageParams) {
           <ReviewSummarySection data={data} />
           <ReviewList data={data} />
           <ReviewForm slug={product.slug} />
+        </section>
+      ) : null}
+
+      {data.related.length > 0 ? (
+        <section
+          aria-labelledby="cross-sell-title"
+          className="mt-12 grid gap-4"
+          data-testid="cross-sell"
+        >
+          <h2
+            id="cross-sell-title"
+            className="font-[family-name:var(--font-serif)] text-2xl text-ink"
+          >
+            Completa tu rutina
+          </h2>
+          <ul className="flex flex-wrap gap-4">
+            {data.related.map((relatedProduct) => (
+              <li key={relatedProduct.slug}>
+                <ProductCard product={relatedProduct} />
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
     </main>
