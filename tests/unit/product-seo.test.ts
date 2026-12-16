@@ -104,6 +104,51 @@ describe('buildProductMetadata', () => {
     expect(fallback.description).toContain("D'Adriana Tienda");
   });
 
+  it('skips a disallowed first image and uses the first allowed one', () => {
+    const metadata = buildProductMetadata(
+      input({
+        gallery: [
+          gallery({ url: 'https://evil.example/crema.jpg', alt: 'Imagen ajena' }),
+          gallery({
+            mediaId: '223e4567-e89b-12d3-a456-426614174001',
+            url: '/productos/crema-2.jpg',
+            alt: 'Segunda imagen',
+          }),
+        ],
+      }),
+    );
+
+    expect(metadata.openGraph?.images).toEqual([
+      {
+        url: `${SITE_URL}/productos/crema-2.jpg`,
+        alt: 'Segunda imagen',
+        width: 800,
+        height: 1000,
+      },
+    ]);
+    expect(metadata.twitter?.images).toEqual([
+      {
+        url: `${SITE_URL}/productos/crema-2.jpg`,
+        alt: 'Segunda imagen',
+        width: 800,
+        height: 1000,
+      },
+    ]);
+  });
+
+  it('falls back to the site image when no gallery image is allowed', () => {
+    const metadata = buildProductMetadata(
+      input({
+        gallery: [gallery({ url: '//evil.example/crema.jpg' })],
+        fallbackImage: { url: '/brand/og-image.png', alt: 'OG del sitio' },
+      }),
+    );
+
+    expect(metadata.openGraph?.images).toEqual([
+      { url: `${SITE_URL}/brand/og-image.png`, alt: 'OG del sitio' },
+    ]);
+  });
+
   it('uses the fallback OG image when the gallery is empty', () => {
     const metadata = buildProductMetadata(
       input({

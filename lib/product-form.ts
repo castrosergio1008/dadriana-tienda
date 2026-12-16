@@ -57,6 +57,16 @@ export type GalleryPayload = {
   items: Array<{ mediaId: string; alt: string | null }>;
 };
 
+// Field-length guard for the client form. `PRODUCT_RULES` in
+// `lib/product-catalog.ts` is the server source of truth, but that module is
+// `server-only`; these mirrors must stay in sync with it (name 200, brand 120,
+// long text 20000, SEO title 200, SEO description 400).
+const NAME_MAX_LENGTH = 200;
+const BRAND_MAX_LENGTH = 120;
+const LONG_TEXT_MAX_LENGTH = 20000;
+const SEO_TITLE_MAX_LENGTH = 200;
+const SEO_DESCRIPTION_MAX_LENGTH = 400;
+
 /** Maps the wire DTO to the editable form state (null text becomes empty). */
 export function productFormStateFromDto(product: ProductDto): ProductFormState {
   return {
@@ -120,6 +130,24 @@ export function validateProductForm(state: ProductFormState): string | null {
   if (state.name.trim().length === 0) return 'El nombre es obligatorio.';
   if (state.brand.trim().length === 0) return 'La marca es obligatoria.';
   if (state.slug.trim().length === 0) return 'El slug es obligatorio.';
+  if (state.name.trim().length > NAME_MAX_LENGTH) {
+    return `El nombre debe tener ${NAME_MAX_LENGTH} caracteres o menos.`;
+  }
+  if (state.brand.trim().length > BRAND_MAX_LENGTH) {
+    return `La marca debe tener ${BRAND_MAX_LENGTH} caracteres o menos.`;
+  }
+  if (state.description.trim().length > LONG_TEXT_MAX_LENGTH) {
+    return 'La descripción es demasiado larga.';
+  }
+  if (state.ingredients.trim().length > LONG_TEXT_MAX_LENGTH) {
+    return 'Los ingredientes son demasiado largos.';
+  }
+  if (state.seoTitle.trim().length > SEO_TITLE_MAX_LENGTH) {
+    return `El título SEO debe tener ${SEO_TITLE_MAX_LENGTH} caracteres o menos.`;
+  }
+  if (state.seoDescription.trim().length > SEO_DESCRIPTION_MAX_LENGTH) {
+    return `La descripción SEO debe tener ${SEO_DESCRIPTION_MAX_LENGTH} caracteres o menos.`;
+  }
   if (state.benefits.length > 5) return 'Puedes añadir como máximo 5 beneficios.';
   if (state.benefits.some((benefit) => benefit.trim().length > 140)) {
     return 'Cada beneficio debe tener 140 caracteres o menos.';

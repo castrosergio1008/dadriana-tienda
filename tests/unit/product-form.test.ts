@@ -205,6 +205,42 @@ describe('validateProductForm', () => {
     expect(validateProductForm(form({ slug: '' }))).toBe('El slug es obligatorio.');
     expect(validateProductForm(form())).toBeNull();
   });
+
+  it('enforces the same field lengths as the server with Spanish copy', () => {
+    expect(validateProductForm(form({ name: 'x'.repeat(201) }))).toBe(
+      'El nombre debe tener 200 caracteres o menos.',
+    );
+    expect(validateProductForm(form({ brand: 'x'.repeat(121) }))).toBe(
+      'La marca debe tener 120 caracteres o menos.',
+    );
+    expect(validateProductForm(form({ description: 'x'.repeat(20001) }))).toBe(
+      'La descripción es demasiado larga.',
+    );
+    expect(validateProductForm(form({ ingredients: 'x'.repeat(20001) }))).toBe(
+      'Los ingredientes son demasiado largos.',
+    );
+    expect(validateProductForm(form({ seoTitle: 'x'.repeat(201) }))).toBe(
+      'El título SEO debe tener 200 caracteres o menos.',
+    );
+    expect(validateProductForm(form({ seoDescription: 'x'.repeat(401) }))).toBe(
+      'La descripción SEO debe tener 400 caracteres o menos.',
+    );
+  });
+
+  it('accepts values exactly at the server limits', () => {
+    expect(
+      validateProductForm(
+        form({
+          name: 'x'.repeat(200),
+          brand: 'x'.repeat(120),
+          description: 'x'.repeat(20000),
+          ingredients: 'x'.repeat(20000),
+          seoTitle: 'x'.repeat(200),
+          seoDescription: 'x'.repeat(400),
+        }),
+      ),
+    ).toBeNull();
+  });
 });
 
 describe('gallery ordering', () => {

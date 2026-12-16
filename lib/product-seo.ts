@@ -8,6 +8,7 @@
 import type { Metadata } from 'next';
 
 import type { GalleryItemDto } from './admin-api';
+import { isAllowedImageSource } from './media-image-source';
 import { SITE_DESCRIPTION, SITE_NAME } from './site-metadata';
 
 export type ProductSeoImage = {
@@ -68,15 +69,18 @@ export function toAbsoluteImageUrl(url: string, siteUrl: string): string | null 
 function resolveSeoImage(
   input: ProductMetadataInput,
 ): ProductSeoImage | null {
-  const first = input.gallery[0];
-  if (first !== undefined) {
-    const url = toAbsoluteImageUrl(first.url, input.siteUrl);
+  // The OG/JSON-LD image must come from the same allowlist the renderer and the
+  // next/image loader enforce; the first gallery item that passes it wins. A
+  // foreign or malformed source is skipped instead of being advertised.
+  const firstAllowed = input.gallery.find((item) => isAllowedImageSource(item.url));
+  if (firstAllowed !== undefined) {
+    const url = toAbsoluteImageUrl(firstAllowed.url, input.siteUrl);
     if (url !== null) {
       return {
         url,
-        alt: nonEmpty(first.alt) ?? input.product.name,
-        width: first.width,
-        height: first.height,
+        alt: nonEmpty(firstAllowed.alt) ?? input.product.name,
+        width: firstAllowed.width,
+        height: firstAllowed.height,
       };
     }
   }

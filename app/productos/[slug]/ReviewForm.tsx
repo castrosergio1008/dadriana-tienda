@@ -294,7 +294,7 @@ export function ReviewForm({ slug }: ReviewFormProps) {
           className={inputClass}
         />
         <p id="review-email-hint" className="text-xs text-ink/70">
-          No se publica; solo se usa para verificar tu compra.
+          No se publica; es opcional y solo se usa para avisarte sobre tu reseña.
         </p>
       </div>
 

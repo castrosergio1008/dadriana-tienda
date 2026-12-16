@@ -33,11 +33,11 @@ export function ProductGallery({ items, productName }: ProductGalleryProps) {
 
   const alt = current.alt?.trim() || productName;
 
+  // A named region without a visible heading: the gallery has no meaningful
+  // visible title, and an `sr-only` heading is not reliably exposed to heading
+  // navigation, so the accessible name lives on the region itself.
   return (
-    <section aria-labelledby="gallery-title" className="grid gap-3">
-      <h2 id="gallery-title" className="sr-only">
-        Galería del producto
-      </h2>
+    <section aria-label="Galería del producto" className="grid gap-3">
       <div
         role="group"
         aria-label="Galería de imágenes"
