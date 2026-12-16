@@ -121,8 +121,6 @@ export type CatalogCard = {
   brand: string;
   available: boolean;
   priceLabel: string | null;
-  /** Cover (position=1) resolved separately from the gallery batch read. */
-  imageUrl?: string | null;
 };
 
 export type ResolvedSelection = {
@@ -909,7 +907,7 @@ export type ProductPageData = {
   product: ProductPageProduct;
   gallery: GalleryItemDto[];
   reviews: ProductPageReviews;
-  /** DD-CAT-02 S1: up to four published products from the same brand. */
+  /** DD-CAT-02 S1: up to four cards; same brand first, other brands only as fallback. */
   related: ProductCardData[];
 };
 
@@ -925,14 +923,19 @@ export type CrossSellCandidate = {
 
 export type CrossSellCurrent = Pick<CrossSellCandidate, 'slug' | 'brand'>;
 
-export type CrossSellReader = Pick<PrismaClient, 'product' | 'mediaAssignment'>;
+type CrossSellCandidateReader = Pick<PrismaClient, 'product'>;
 
 export const CROSS_SELL_LIMIT = 4;
 
+/** §4.10.3: other brands only fill the list below this same-brand count. */
+const MIN_SAME_BRAND = 2;
+
 /**
- * Pure DD-CAT-02 S1 ordering: same brand first, then available products, then
- * the newest. The current product is excluded and the result is capped at
- * `limit` (default 4). Ties fall back to the slug so the order is stable.
+ * Pure DD-CAT-02 §4.10.3 ordering: same-brand products first (available before
+ * out of stock, then the newest), capped at `limit` (default 4). Other brands
+ * are only used to fill the list when fewer than two products share the
+ * current brand; affinity is never invented. The current product is excluded
+ * and ties fall back to the slug so the order is stable.
  */
 export function buildCrossSell(
   candidates: readonly CrossSellCandidate[],
@@ -940,33 +943,63 @@ export function buildCrossSell(
   limit = CROSS_SELL_LIMIT,
 ): ProductCardData[] {
   if (limit <= 0) return [];
-  return [...candidates]
-    .filter((candidate) => candidate.slug !== current.slug)
-    .sort((left, right) => {
-      const brandDelta =
-        Number(right.brand === current.brand) - Number(left.brand === current.brand);
-      if (brandDelta !== 0) return brandDelta;
-      const availabilityDelta = Number(right.available) - Number(left.available);
-      if (availabilityDelta !== 0) return availabilityDelta;
-      const dateDelta = right.createdAt.getTime() - left.createdAt.getTime();
-      if (dateDelta !== 0) return dateDelta;
-      return left.slug.localeCompare(right.slug);
-    })
-    .slice(0, limit)
-    .map((candidate) => ({
-      slug: candidate.slug,
-      name: candidate.name,
-      brand: candidate.brand,
-      availability: candidate.available ? ('available' as const) : ('out_of_stock' as const),
-      ...(candidate.priceLabel === null || candidate.priceLabel.trim().length === 0
-        ? {}
-        : { priceLabel: candidate.priceLabel }),
-    }));
+
+  const byPriority = (left: CrossSellCandidate, right: CrossSellCandidate): number => {
+    const availabilityDelta = Number(right.available) - Number(left.available);
+    if (availabilityDelta !== 0) return availabilityDelta;
+    const dateDelta = right.createdAt.getTime() - left.createdAt.getTime();
+    if (dateDelta !== 0) return dateDelta;
+    return left.slug.localeCompare(right.slug);
+  };
+
+  const sameBrand: CrossSellCandidate[] = [];
+  const otherBrands: CrossSellCandidate[] = [];
+  for (const candidate of candidates) {
+    if (candidate.slug === current.slug) continue;
+    if (candidate.brand === current.brand) sameBrand.push(candidate);
+    else otherBrands.push(candidate);
+  }
+  sameBrand.sort(byPriority);
+  otherBrands.sort(byPriority);
+
+  const selected = sameBrand.slice(0, limit);
+  if (selected.length < MIN_SAME_BRAND) {
+    selected.push(...otherBrands.slice(0, limit - selected.length));
+  }
+
+  return selected.map(toProductCard);
 }
 
-/** One query: published, non-deleted products other than the current one. */
+function toProductCard(candidate: CrossSellCandidate): ProductCardData {
+  return {
+    slug: candidate.slug,
+    name: candidate.name,
+    brand: candidate.brand,
+    availability: candidate.available ? ('available' as const) : ('out_of_stock' as const),
+    ...(candidate.priceLabel === null || candidate.priceLabel.trim().length === 0
+      ? {}
+      : { priceLabel: candidate.priceLabel }),
+  };
+}
+
+/**
+ * Attaches the gallery cover (`position=1`) to each card from a batch already
+ * read by `loadProductGalleries`. Cards without a cover are returned
+ * untouched, so a missing recommendation image never blocks the sheet.
+ */
+export function attachCovers(
+  cards: readonly ProductCardData[],
+  galleries: ReadonlyMap<string, readonly GalleryRow[]>,
+): ProductCardData[] {
+  return cards.map((card) => {
+    const cover = coverImageUrl(galleries.get(card.slug));
+    return cover === null ? card : { ...card, image: cover };
+  });
+}
+
+/** One query: published, non-deleted candidate products, newest first. */
 async function loadCrossSellCandidates(
-  prisma: CrossSellReader,
+  prisma: CrossSellCandidateReader,
   currentSlug: string,
 ): Promise<CrossSellCandidate[]> {
   return prisma.product.findMany({
@@ -980,60 +1013,6 @@ async function loadCrossSellCandidates(
       priceLabel: true,
       createdAt: true,
     },
-  });
-}
-
-/**
- * Reads the cross-sell candidates (one query), orders them purely and attaches
- * the gallery cover in a single batch read. A candidate read failure degrades
- * to an empty list; a gallery failure keeps the cards without images.
- */
-export async function loadCrossSell(
-  prisma: CrossSellReader,
-  current: CrossSellCurrent,
-  options: { limit?: number; log?: (entry: Record<string, unknown>) => void } = {},
-): Promise<ProductCardData[]> {
-  const limit = options.limit ?? CROSS_SELL_LIMIT;
-  if (limit <= 0) return [];
-  const log = options.log ?? ((entry) => console.warn(JSON.stringify(entry)));
-
-  let candidates: CrossSellCandidate[];
-  try {
-    candidates = await loadCrossSellCandidates(prisma, current.slug);
-  } catch (error) {
-    log({
-      component: 'loadCrossSell',
-      event: 'cross_sell_read_failed',
-      productSlug: current.slug,
-      errorType: safeErrorType(error),
-    });
-    return [];
-  }
-
-  const cards = buildCrossSell(candidates, current, limit);
-  if (cards.length === 0) return [];
-
-  let galleries: ReadonlyMap<string, readonly GalleryRow[]> = new Map();
-  try {
-    galleries = await loadProductGalleries(
-      prisma,
-      cards.map((card) => card.slug),
-    );
-  } catch (error) {
-    // Cards without images are still useful; the sheet is never blocked by a
-    // recommendation image.
-    log({
-      component: 'loadCrossSell',
-      event: 'cross_sell_gallery_read_failed',
-      productSlug: current.slug,
-      errorType: safeErrorType(error),
-    });
-    return cards;
-  }
-
-  return cards.map((card) => {
-    const cover = coverImageUrl(galleries.get(card.slug));
-    return cover === null ? card : { ...card, image: cover };
   });
 }
 
@@ -1127,10 +1106,7 @@ export async function loadPublishedProductBySlug(
   const gallery = [...(galleries.get(row.slug) ?? [])]
     .sort((left, right) => left.position - right.position)
     .map(toGalleryItemDto);
-  const relatedWithImages = related.map((card) => {
-    const cover = coverImageUrl(galleries.get(card.slug));
-    return cover === null ? card : { ...card, image: cover };
-  });
+  const relatedWithImages = attachCovers(related, galleries);
 
   let reviews: ProductPageReviews = {
     summary: EMPTY_REVIEW_SUMMARY,

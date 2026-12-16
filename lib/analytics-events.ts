@@ -127,6 +127,11 @@ export function trackWhatsappClick(input: {
 /**
  * `view_item` contract: one event with the product items rendered on the
  * sheet. Invalid items are dropped; an empty list pushes nothing.
+ *
+ * F3 debt: this helper is intentionally **not wired** into the PDP yet. Until
+ * GA4 and Consent Mode v2 are instrumented, the PDP emits the server-side
+ * `pdp_view` log (`trackPdpView`) as the source of truth; wiring this call is
+ * part of F3, not F2.
  */
 export function trackProductView(
   items: readonly AnalyticsProductItemInput[],

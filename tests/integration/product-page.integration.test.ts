@@ -15,6 +15,7 @@ let prisma: PrismaClient;
 const CURRENT_ID = 'cccccccc-0000-4000-8000-000000000001';
 const RELATED_ID = 'cccccccc-0000-4000-8000-000000000002';
 const OTHER_BRAND_ID = 'cccccccc-0000-4000-8000-000000000003';
+const SAME_BRAND_2_ID = 'cccccccc-0000-4000-8000-000000000004';
 const CURRENT_MEDIA_ID = 'dddddddd-0000-4000-8000-000000000001';
 const RELATED_MEDIA_ID = 'dddddddd-0000-4000-8000-000000000002';
 
@@ -123,6 +124,48 @@ describe('loadPublishedProductBySlug (DD-CAT-02 S1)', () => {
       priceLabel: '$ 30.000',
       image: mediaUrl(RELATED_MEDIA_ID),
     });
+  });
+
+  it('does not mix other brands when at least two products share the brand (§4.10.3)', async () => {
+    await prisma.product.createMany({
+      data: [
+        {
+          id: CURRENT_ID,
+          slug: 'crema-facial',
+          name: 'Crema facial',
+          brand: "D'Adriana",
+          published: true,
+        },
+        {
+          id: RELATED_ID,
+          slug: 'serum-facial',
+          name: 'Sérum facial',
+          brand: "D'Adriana",
+          published: true,
+        },
+        {
+          id: SAME_BRAND_2_ID,
+          slug: 'locion-corporal',
+          name: 'Loción corporal',
+          brand: "D'Adriana",
+          published: true,
+        },
+        {
+          id: OTHER_BRAND_ID,
+          slug: 'otra-marca',
+          name: 'Otra marca',
+          brand: 'Otra',
+          published: true,
+        },
+      ],
+    });
+
+    const data = await loadPublishedProductBySlug(prisma, 'crema-facial');
+
+    const relatedSlugs = data?.related.map((card) => card.slug) ?? [];
+    expect(relatedSlugs).toHaveLength(2);
+    expect(relatedSlugs).toEqual(expect.arrayContaining(['serum-facial', 'locion-corporal']));
+    expect(relatedSlugs).not.toContain('otra-marca');
   });
 
   it('returns null for a draft or a soft-deleted product', async () => {

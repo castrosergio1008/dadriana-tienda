@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import {
+  attachCovers,
   buildCrossSell,
   buildGalleryPayload,
   collectSelectableSlugs,
   hasSelectableSlug,
-  loadCrossSell,
   loadProductGalleries,
   loadPublishedCatalog,
   parseLocalImagePath,
@@ -22,9 +22,9 @@ import {
   toProductDto,
   type CatalogCard,
   type CrossSellCandidate,
-  type CrossSellReader,
   type GalleryReader,
   type GalleryRow,
+  type ProductCardData,
   type ProductCatalogReader,
   type ProductRow,
 } from '../../lib/product-catalog';
@@ -704,22 +704,37 @@ describe('buildCrossSell', () => {
     };
   }
 
-  it('puts the same brand first, then available and newest', () => {
+  it('keeps same-brand products first and never mixes other brands when there are at least two', () => {
     const cards = buildCrossSell(
       [
-        candidate({ slug: 'otra-marca-nueva', brand: 'Otra', createdAt: new Date('2026-12-10T10:00:00.000Z') }),
-        candidate({ slug: 'misma-marca-agotada', available: false, createdAt: new Date('2026-12-05T10:00:00.000Z') }),
-        candidate({ slug: 'misma-marca-nueva', createdAt: new Date('2026-12-08T10:00:00.000Z') }),
-        candidate({ slug: 'misma-marca-vieja', createdAt: new Date('2026-11-01T10:00:00.000Z') }),
+        candidate({
+          slug: 'otra-marca-nueva',
+          brand: 'Otra',
+          createdAt: new Date('2026-12-10T10:00:00.000Z'),
+        }),
+        candidate({
+          slug: 'misma-marca-agotada',
+          available: false,
+          createdAt: new Date('2026-12-05T10:00:00.000Z'),
+        }),
+        candidate({
+          slug: 'misma-marca-nueva',
+          createdAt: new Date('2026-12-08T10:00:00.000Z'),
+        }),
+        candidate({
+          slug: 'misma-marca-vieja',
+          createdAt: new Date('2026-11-01T10:00:00.000Z'),
+        }),
       ],
       { slug: 'actual', brand: "D'Adriana" },
     );
 
+    // §4.10.3: three same-brand products already satisfy the affinity rule, so
+    // the newer other-brand product is NOT used to fill the fourth slot.
     expect(cards.map((card) => card.slug)).toEqual([
       'misma-marca-nueva',
       'misma-marca-vieja',
       'misma-marca-agotada',
-      'otra-marca-nueva',
     ]);
     expect(cards[0]).toEqual({
       slug: 'misma-marca-nueva',
@@ -728,6 +743,74 @@ describe('buildCrossSell', () => {
       availability: 'available',
       priceLabel: '$ 10.000',
     });
+  });
+
+  it('fills with the newest other brands only when fewer than two share the brand', () => {
+    const cards = buildCrossSell(
+      [
+        candidate({ slug: 'misma-marca', createdAt: new Date('2026-11-01T10:00:00.000Z') }),
+        candidate({
+          slug: 'otra-vieja',
+          brand: 'Otra',
+          createdAt: new Date('2026-10-01T10:00:00.000Z'),
+        }),
+        candidate({
+          slug: 'otra-nueva',
+          brand: 'Otra',
+          createdAt: new Date('2026-12-10T10:00:00.000Z'),
+        }),
+      ],
+      { slug: 'actual', brand: "D'Adriana" },
+    );
+
+    expect(cards.map((card) => card.slug)).toEqual([
+      'misma-marca',
+      'otra-nueva',
+      'otra-vieja',
+    ]);
+  });
+
+  it('uses other brands for every slot when none shares the brand', () => {
+    const cards = buildCrossSell(
+      [
+        candidate({ slug: 'otra-vieja', brand: 'Otra' }),
+        candidate({
+          slug: 'otra-nueva',
+          brand: 'Otra',
+          createdAt: new Date('2026-12-10T10:00:00.000Z'),
+        }),
+        candidate({
+          slug: 'tercera',
+          brand: 'Tercera',
+          createdAt: new Date('2026-12-05T10:00:00.000Z'),
+        }),
+      ],
+      { slug: 'actual', brand: "D'Adriana" },
+    );
+
+    expect(cards.map((card) => card.slug)).toEqual(['otra-nueva', 'tercera', 'otra-vieja']);
+  });
+
+  it('caps the fallback at the limit', () => {
+    const cards = buildCrossSell(
+      [
+        candidate({ slug: 'misma-marca' }),
+        candidate({
+          slug: 'otra-nueva',
+          brand: 'Otra',
+          createdAt: new Date('2026-12-10T10:00:00.000Z'),
+        }),
+        candidate({
+          slug: 'otra-vieja',
+          brand: 'Otra',
+          createdAt: new Date('2026-10-01T10:00:00.000Z'),
+        }),
+      ],
+      { slug: 'actual', brand: "D'Adriana" },
+      2,
+    );
+
+    expect(cards.map((card) => card.slug)).toEqual(['misma-marca', 'otra-nueva']);
   });
 
   it('excludes the current product, caps at four and accepts a custom limit', () => {
@@ -774,111 +857,43 @@ describe('buildCrossSell', () => {
   });
 });
 
-describe('loadCrossSell', () => {
-  it('degrades to an empty list and logs when the candidate read fails', async () => {
-    const log = vi.fn();
-    const findMany = vi.fn().mockRejectedValue(new Error('boom'));
-    const reader = {
-      product: { findMany },
-      mediaAssignment: { findMany: vi.fn() },
-    } as unknown as CrossSellReader;
+describe('attachCovers', () => {
+  it('attaches the position=1 cover and leaves uncovered cards untouched', () => {
+    const cards: ProductCardData[] = [
+      { slug: 'con-portada', name: 'Con', brand: 'Marca', availability: 'available' },
+      { slug: 'sin-portada', name: 'Sin', availability: 'out_of_stock' },
+    ];
+    const galleries = new Map<string, GalleryRow[]>([
+      [
+        'con-portada',
+        [
+          galleryRow({
+            position: 2,
+            media: { ...galleryRow().media, url: 'https://cdn.example/2.jpg' },
+          }),
+          galleryRow({
+            position: 1,
+            media: { ...galleryRow().media, url: 'https://cdn.example/1.jpg' },
+          }),
+        ],
+      ],
+      ['sin-portada', [galleryRow({ position: 2 })]],
+    ]);
 
-    const cards = await loadCrossSell(reader, { slug: 'actual', brand: "D'Adriana" }, { log });
-
-    expect(cards).toEqual([]);
-    expect(log).toHaveBeenCalledWith(
-      expect.objectContaining({
-        component: 'loadCrossSell',
-        event: 'cross_sell_read_failed',
-        productSlug: 'actual',
-        errorType: 'Error',
-      }),
-    );
-  });
-
-  it('keeps the cards when the gallery read fails', async () => {
-    const log = vi.fn();
-    const reader = {
-      product: {
-        findMany: vi.fn().mockResolvedValue([
-          {
-            slug: 'primero',
-            name: 'Primero',
-            brand: "D'Adriana",
-            available: true,
-            priceLabel: '$ 1.000',
-            createdAt: new Date('2026-12-02T10:00:00.000Z'),
-          },
-        ]),
-      },
-      mediaAssignment: { findMany: vi.fn().mockRejectedValue(new Error('boom')) },
-    } as unknown as CrossSellReader;
-
-    const cards = await loadCrossSell(reader, { slug: 'actual', brand: "D'Adriana" }, { log });
-
-    expect(cards).toHaveLength(1);
-    expect(cards[0]).not.toHaveProperty('image');
-    expect(log).toHaveBeenCalledWith(
-      expect.objectContaining({
-        component: 'loadCrossSell',
-        event: 'cross_sell_gallery_read_failed',
-        productSlug: 'actual',
-        errorType: 'Error',
-      }),
-    );
-  });
-
-  it('attaches the gallery cover in one batch read', async () => {
-    const findMany = vi.fn().mockResolvedValue([
+    expect(attachCovers(cards, galleries)).toEqual([
       {
-        slug: 'primero',
-        name: 'Primero',
-        brand: "D'Adriana",
-        available: true,
-        priceLabel: '$ 1.000',
-        createdAt: new Date('2026-12-02T10:00:00.000Z'),
+        slug: 'con-portada',
+        name: 'Con',
+        brand: 'Marca',
+        availability: 'available',
+        image: 'https://cdn.example/1.jpg',
       },
       {
-        slug: 'segundo',
-        name: 'Segundo',
-        brand: "D'Adriana",
-        available: true,
-        priceLabel: null,
-        createdAt: new Date('2026-12-01T10:00:00.000Z'),
+        slug: 'sin-portada',
+        name: 'Sin',
+        availability: 'out_of_stock',
       },
     ]);
-    const galleryFindMany = vi.fn().mockResolvedValue([
-      {
-        mediaId: '223e4567-e89b-12d3-a456-426614174000',
-        position: 1,
-        alt: null,
-        refKey: 'primero',
-        media: {
-          url: 'https://cdn.example/primero.jpg',
-          mimeType: 'image/jpeg',
-          width: 1,
-          height: 1,
-          bytes: 1,
-        },
-      },
-    ]);
-    const reader = {
-      product: { findMany },
-      mediaAssignment: { findMany: galleryFindMany },
-    } as unknown as CrossSellReader;
-
-    const cards = await loadCrossSell(reader, { slug: 'actual', brand: "D'Adriana" });
-
-    expect(cards).toHaveLength(2);
-    expect(cards[0]?.image).toBe('https://cdn.example/primero.jpg');
-    expect(cards[1]).not.toHaveProperty('image');
-    expect(galleryFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          refKey: { in: ['primero', 'segundo'] },
-        }),
-      }),
-    );
   });
 });
 

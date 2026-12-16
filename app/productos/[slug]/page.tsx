@@ -36,9 +36,13 @@ export const revalidate = 0;
 // code change (DD-CAT-02 section 4.5.4). The root layout applies the same flag.
 const STORE_INDEXABLE = process.env.STORE_INDEXABLE === 'true';
 
+// One request id per render pass: both the metadata and the page reuse it, so
+// every log line of the same PDP request can be correlated (DD-CAT-02 §9.1).
+const getRequestId = cache((): string => crypto.randomUUID());
+
 const loadProductPage = cache(async (slug: string): Promise<ProductPageData | null> => {
   const runtime = getMediaRuntime();
-  return loadPublishedProductBySlug(runtime.prisma, slug);
+  return loadPublishedProductBySlug(runtime.prisma, slug, { requestId: getRequestId() });
 });
 
 const loadWhatsappNumber = cache(async (): Promise<string | null> => {
@@ -180,6 +184,7 @@ export default async function ProductoPage({ params }: PageParams) {
     item_id: data.product.slug,
     item_name: data.product.name,
     item_brand: data.product.brand,
+    requestId: getRequestId(),
   });
 
   const runtime = getMediaRuntime();
@@ -208,6 +213,8 @@ export default async function ProductoPage({ params }: PageParams) {
     skinLabels.length > 0 ||
     usageLabels.length > 0;
 
+  // The PDP cross-sell keeps prices visible; the Home gates them behind
+  // `show_prices_in_home`, so `showPrice` is passed explicitly below.
   return (
     <main
       id="main"
@@ -431,7 +438,7 @@ export default async function ProductoPage({ params }: PageParams) {
           <ul className="flex flex-wrap gap-4">
             {data.related.map((relatedProduct) => (
               <li key={relatedProduct.slug}>
-                <ProductCard product={relatedProduct} />
+                <ProductCard product={relatedProduct} showPrice />
               </li>
             ))}
           </ul>

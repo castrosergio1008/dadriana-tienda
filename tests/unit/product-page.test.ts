@@ -190,6 +190,9 @@ describe('loadPublishedProductBySlug', () => {
       priceLabel: '$ 30.000',
       image: 'https://pub-example.r2.dev/serum.jpg',
     });
+    // The fallback card has no gallery: it stays in the list without an image
+    // (a missing recommendation image never blocks the sheet).
+    expect(data?.related[1]).not.toHaveProperty('image');
     // One gallery query for the sheet and the cross-sell (RNF-F2-01).
     expect(prisma.mediaAssignment.findMany).toHaveBeenCalledTimes(1);
   });
