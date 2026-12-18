@@ -306,6 +306,12 @@ function uniqueTargetFields(error: unknown): string[] {
       fields.add('refKey');
       fields.add('position');
     }
+    if (value.includes('scope_slot_productId_position')) {
+      fields.add('scope');
+      fields.add('slot');
+      fields.add('productId');
+      fields.add('position');
+    }
     if (value.includes('mediaId_scope_slot')) {
       fields.add('mediaId');
       fields.add('scope');

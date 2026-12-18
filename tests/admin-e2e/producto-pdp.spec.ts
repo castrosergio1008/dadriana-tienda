@@ -133,6 +133,14 @@ test.beforeEach(async () => {
   await prisma.review.deleteMany({});
   await prisma.mediaAssignment.deleteMany({});
   await prisma.product.deleteMany({});
+  await prisma.variantAttributeValue.deleteMany({});
+  await prisma.productAttributeValue.deleteMany({});
+  await prisma.productVariant.deleteMany({});
+  await prisma.productCategory.deleteMany({});
+  await prisma.category.deleteMany({});
+  await prisma.attributeValue.deleteMany({});
+  await prisma.attribute.deleteMany({});
+  await prisma.brand.deleteMany({});
   await prisma.media.deleteMany({});
   await prisma.adminSession.deleteMany({});
   await prisma.adminAudit.deleteMany({});
@@ -221,6 +229,66 @@ test('PDP renders the full sheet, the WhatsApp CTA and the SEO contract', async 
     await page.addScriptTag({ content: axeSource });
     await expectCleanAxe(page, `PDP at ${width}px`);
   }
+});
+
+test('PDP resolves the structured brand, price, default variant and facets', async ({
+  page,
+}) => {
+  const brand = await prisma.brand.create({
+    data: { slug: `pdp-${randomUUID().slice(0, 8)}`, name: 'Marca PDP' },
+  });
+  const skinAttribute = await prisma.attribute.create({
+    data: { code: 'skin_type', name: 'Tipo de piel', type: 'SELECT', isFilterable: true },
+  });
+  const dry = await prisma.attributeValue.create({
+    data: { attributeId: skinAttribute.id, code: 'DRY', label: 'Seca' },
+  });
+  const usageAttribute = await prisma.attribute.create({
+    data: { code: 'usage_type', name: 'Uso', type: 'SELECT', isFilterable: true },
+  });
+  const nightly = await prisma.attributeValue.create({
+    data: { attributeId: usageAttribute.id, code: 'NIGHTLY', label: 'Nocturno' },
+  });
+  const product = await prisma.product.create({
+    data: productData({
+      brand: 'Marca PDP',
+      brandId: brand.id,
+      priceLabel: '$ 1.234.567,89',
+      priceCents: 123_456_789n,
+      size: '400 ml',
+      skinTypes: [],
+      usageTypes: [],
+    }),
+  });
+  await prisma.productAttributeValue.createMany({
+    data: [
+      { productId: product.id, attributeId: skinAttribute.id, attributeValueId: dry.id },
+      { productId: product.id, attributeId: usageAttribute.id, attributeValueId: nightly.id },
+    ],
+  });
+  await prisma.productVariant.create({
+    data: {
+      productId: product.id,
+      presentation: '50 ml',
+      priceCents: 123_456_789n,
+      isDefault: true,
+      status: 'ACTIVE',
+    },
+  });
+
+  await page.goto(`/productos/${product.slug}`);
+  await expect(page.getByText('Marca PDP', { exact: true })).toBeVisible();
+  await expect(page.getByText('$ 1.234.567,89')).toBeVisible();
+  await expect(page.getByText('50 ml')).toBeVisible();
+  await expect(page.getByText('Seca', { exact: true })).toBeVisible();
+  await expect(page.getByText('Nocturno', { exact: true })).toBeVisible();
+
+  const cta = page.getByTestId('whatsapp-cta');
+  const href = await cta.getAttribute('href');
+  const ctaUrl = new URL(href as string);
+  expect(decodeURIComponent(ctaUrl.searchParams.get('text') ?? '')).toBe(
+    'Hola, quiero comprar Crema E2E de Marca PDP ($ 1.234.567,89).',
+  );
 });
 
 test('an out-of-stock product keeps a clickable availability CTA', async ({ page }) => {
@@ -344,15 +412,159 @@ test('Completa tu rutina renders the cross-sell cards without breaking the layou
     ]),
   );
 
-  // Every card keeps its reserved width and the page never overflows.
+  // DD-CAT-03 §6: one shared 1200 px grid; at desktop it is 4 columns and the
+  // card fills its `<li>` instead of reserving a fixed 288 px width.
+  const grid = section.locator('ul');
+  await expect(grid).toHaveCSS('display', 'grid');
+  const desktopColumns = await grid.evaluate(
+    (element) => getComputedStyle(element).gridTemplateColumns.split(' ').length,
+  );
+  expect(desktopColumns).toBe(4);
   for (const card of await cards.all()) {
     const box = await card.boundingBox();
-    expect(box?.width).toBe(288);
+    expect(box?.width).toBeCloseTo(269, 0);
   }
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(1);
+
+  // Mobile keeps the same grid at 2 columns without horizontal overflow.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.reload();
+  const mobileColumns = await grid.evaluate(
+    (element) => getComputedStyle(element).gridTemplateColumns.split(' ').length,
+  );
+  expect(mobileColumns).toBe(2);
+  const mobileOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(mobileOverflow).toBeLessThanOrEqual(1);
+});
+
+test('La tarjeta enriquecida muestra beneficio, rating, precio, presentación, badge y stretched link', async ({
+  page,
+}) => {
+  const product = await prisma.product.create({
+    data: productData({ slug: 'anfitrion-enriquecido' }),
+  });
+  await prisma.product.createMany({
+    data: [
+      productData({
+        slug: 'enriquecido-valorado',
+        name: 'Sérum valorado',
+        benefits: ['Ilumina visiblemente'],
+        size: '30 ml',
+        skinTypes: ['MIXED'],
+        ratingAverage: 4.6,
+        ratingCount: 23,
+        priceLabel: '$ 60.000',
+        compareAtPrice: '$ 80.000',
+        stockCount: 10,
+        publishedAt: new Date('2026-10-01T10:00:00.000Z'),
+      }),
+      productData({
+        slug: 'enriquecido-agotado',
+        name: 'Crema agotada',
+        available: false,
+        benefits: ['Hidrata'],
+        size: '400 ml',
+        ratingAverage: 4.8,
+        ratingCount: 5,
+      }),
+      productData({
+        slug: 'enriquecido-novedad',
+        name: 'Novedad reciente',
+        priceLabel: '$ 25.000',
+        stockCount: 10,
+        publishedAt: new Date(),
+      }),
+      productData({
+        slug: 'enriquecido-ultimas',
+        name: 'Últimas unidades',
+        priceLabel: '$ 15.000',
+        stockCount: 3,
+        publishedAt: new Date('2026-10-01T10:00:00.000Z'),
+      }),
+    ],
+  });
+  // The out-of-stock overlay lives on the media square, so give that card a
+  // real gallery cover read by the same batch query as the sheet.
+  const soldOutMediaId = (await seedMedia(1, 'Crema agotada'))[0];
+  await prisma.mediaAssignment.create({
+    data: {
+      mediaId: soldOutMediaId,
+      scope: 'PRODUCT',
+      slot: 'PRODUCT_GALLERY',
+      refKey: 'enriquecido-agotado',
+      position: 1,
+      alt: 'Crema agotada',
+    },
+  });
+
+  await page.goto(`/productos/${product.slug}`);
+  const section = page.getByTestId('cross-sell');
+  const cards = section.locator('article');
+  await expect(cards).toHaveCount(4);
+
+  // Rating card: benefit, presentation, meaningful rating, sale badge and the
+  // compare-at price struck through next to the reference price.
+  const rated = section.locator('article').filter({ hasText: 'Sérum valorado' });
+  await expect(rated.getByText('Ilumina visiblemente')).toBeVisible();
+  await expect(rated.getByText('30 ml · Mixta')).toBeVisible();
+  await expect(rated.getByText('4,6 (23)')).toBeVisible();
+  await expect(rated.getByText('$ 60.000')).toBeVisible();
+  await expect(rated.getByText('$ 80.000')).toBeVisible();
+  await expect(rated.locator('span.line-through')).toHaveText('$ 80.000');
+  await expect(rated.getByText('Oferta')).toBeVisible();
+  await expect(rated.getByText('Disponible')).toBeVisible();
+
+  // Out of stock: the badge wins, the availability chip and the image overlay
+  // are present, and the CTA still points to the sheet (never a buy action).
+  const soldOut = section.locator('article').filter({ hasText: 'Crema agotada' });
+  // Badge and availability chip both say "Agotado"; the badge wins alone.
+  await expect(soldOut.getByText('Agotado')).toHaveCount(2);
+  await expect(soldOut.getByText('4,8 (5)')).toBeVisible();
+  // Exactly one decorative overlay dims the media square.
+  await expect(soldOut.locator('div[aria-hidden="true"]')).toHaveCount(1);
+  await expect(soldOut.locator('a').first()).toHaveAttribute(
+    'href',
+    '/productos/enriquecido-agotado',
+  );
+
+  // `new` and `low_stock` badges render their approved copy.
+  await expect(
+    section
+      .locator('article')
+      .filter({ hasText: 'Novedad reciente' })
+      .getByText('Novedad', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    section
+      .locator('article')
+      .filter({ hasText: 'Últimas unidades' })
+      .getByText('Últimas', { exact: true }),
+  ).toBeVisible();
+
+  // One focus stop per card: the link owns the whole card through its
+  // `::after` stretched hit area, and its accessible name includes the product.
+  for (const card of await cards.all()) {
+    await expect(card.locator('a')).toHaveCount(1);
+    const link = card.locator('a').first();
+    const name = await card.locator('h3').innerText();
+    await expect(link).toHaveAttribute('aria-label', `Ver producto: ${name}`);
+    const stretched = await link.evaluate((element) => {
+      const style = getComputedStyle(element, '::after');
+      return { position: style.position, inset: style.inset, content: style.content };
+    });
+    expect(stretched.position).toBe('absolute');
+    expect(stretched.inset).toBe('0px');
+    expect(stretched.content).toBe('""');
+  }
+
+  // Axe AA over the enriched grid.
+  await page.addScriptTag({ content: axeSource });
+  await expectCleanAxe(page, 'enriched product cards');
 });
 
 test('draft, deleted and unknown products answer 404', async ({ page }) => {
@@ -455,7 +667,7 @@ test('moderation can reject, reopen, verify and delete a review', async ({ page 
     .filter({ hasText: 'Calidad buena' });
   await approvedCard.getByRole('button', { name: 'Marcar compra verificada' }).click();
   await expect(page.getByText('Opinión actualizada.')).toBeVisible();
-  await expect(approvedCard.getByText('Compra verificada')).toBeVisible();
+  await expect(approvedCard.getByText('Compra verificada', { exact: true })).toBeVisible();
 
   // Delete the reopened review (two-step confirmation).
   await page.goto('/admin/reviews?status=PENDING');

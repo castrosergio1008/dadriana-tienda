@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type SkinType, type UsageType } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
 
 // Admin product UI E2E (DD-CAT-01 C1.12/C1.13/C1.14). Runs against the local
@@ -99,6 +99,12 @@ function createProduct(data: {
   brand: string;
   published?: boolean;
   priceLabel?: string;
+  priceCents?: bigint | null;
+  currency?: string;
+  size?: string | null;
+  skinTypes?: readonly SkinType[];
+  usageTypes?: readonly UsageType[];
+  brandId?: string | null;
 }) {
   return prisma.product.create({
     data: {
@@ -107,14 +113,31 @@ function createProduct(data: {
       brand: data.brand,
       published: data.published ?? false,
       priceLabel: data.priceLabel ?? null,
+      priceCents: data.priceCents ?? null,
+      currency: data.currency ?? 'COP',
+      size: data.size ?? null,
+      skinTypes: [...(data.skinTypes ?? [])],
+      usageTypes: [...(data.usageTypes ?? [])],
+      ...(data.brandId === undefined || data.brandId === null
+        ? {}
+        : { brandRef: { connect: { id: data.brandId } } }),
     },
   });
 }
 
 test.beforeEach(async () => {
-  // Order matters: assignments reference media, so they go first.
+  // Order matters: assignments and join rows reference products, and the
+  // catalog vocabulary is RESTRICTed while any reference survives.
   await prisma.mediaAssignment.deleteMany({});
   await prisma.product.deleteMany({});
+  await prisma.variantAttributeValue.deleteMany({});
+  await prisma.productAttributeValue.deleteMany({});
+  await prisma.productVariant.deleteMany({});
+  await prisma.productCategory.deleteMany({});
+  await prisma.category.deleteMany({});
+  await prisma.attributeValue.deleteMany({});
+  await prisma.attribute.deleteMany({});
+  await prisma.brand.deleteMany({});
   await prisma.media.deleteMany({});
   await prisma.adminSession.deleteMany({});
   await prisma.adminAudit.deleteMany({});
@@ -232,6 +255,7 @@ test('product form edits texts, reorders the gallery and persists', async ({ pag
 
   await page.getByLabel('Nombre').fill('Galería E2E editada');
   await page.getByLabel('Precio (texto)').fill('$ 99.000');
+  await page.getByLabel('Presentación').fill('500 ml');
   await page.getByRole('button', { name: 'Bajar imagen 1' }).click();
   // The labels are index-based, so position 1 now holds the former second item.
   await expect(page.getByLabel('Alt de la imagen 1')).toHaveValue('Segunda');
@@ -243,6 +267,13 @@ test('product form edits texts, reorders the gallery and persists', async ({ pag
   const saved = await prisma.product.findUnique({ where: { id: product.id } });
   expect(saved?.name).toBe('Galería E2E editada');
   expect(saved?.priceLabel).toBe('$ 99.000');
+  // The read-only field is derived from the label on save (DD-CAT-V2 M4).
+  expect(saved?.priceCents?.toString()).toBe('9900000');
+
+  const defaultVariant = await prisma.productVariant.findFirst({
+    where: { productId: product.id, isDefault: true },
+  });
+  expect(defaultVariant?.presentation).toBe('500 ml');
 
   const assignments = await prisma.mediaAssignment.findMany({
     where: { scope: 'PRODUCT', slot: 'PRODUCT_GALLERY', refKey: 'galeria-e2e' },
@@ -254,6 +285,7 @@ test('product form edits texts, reorders the gallery and persists', async ({ pag
   await page.reload();
   await expect(page.getByLabel('Alt de la imagen 1')).toHaveValue('Segunda editada');
   await expect(page.getByLabel('Nombre')).toHaveValue('Galería E2E editada');
+  await expect(page.getByLabel('Precio (centavos)')).toHaveValue('9900000');
 });
 
 test('products list searches and filters by status', async ({ page }) => {
@@ -274,6 +306,129 @@ test('products list searches and filters by status', async ({ page }) => {
   await page.getByLabel('Filtrar por estado').selectOption('published');
   await expect(page.getByText('Publicado Filtro')).toBeVisible();
   await expect(page.getByText('Borrador Filtro')).toHaveCount(0);
+});
+
+test('products list resolves the brand and formats the structured price', async ({ page }) => {
+  const brand = await prisma.brand.create({
+    data: { slug: `lista-${randomUUID().slice(0, 8)}`, name: "D'Adriana" },
+  });
+  await createProduct({
+    slug: 'estructurado-e2e',
+    name: 'Estructurado E2E',
+    brand: "D'Adriana",
+    brandId: brand.id,
+    priceLabel: '$ 1.234.567',
+    priceCents: 123_456_700n,
+  });
+  await createProduct({
+    slug: 'heredado-e2e',
+    name: 'Heredado E2E',
+    brand: 'Marca Heredada',
+    priceLabel: '$ 30.000',
+  });
+
+  await login(page);
+  await page.goto('/admin/products');
+
+  const structuredRow = page.locator('tr').filter({ hasText: 'Estructurado E2E' });
+  await expect(structuredRow).toBeVisible();
+  await expect(structuredRow).toContainText("D'Adriana");
+  await expect(structuredRow).toContainText('$ 1.234.567');
+
+  const legacyRow = page.locator('tr').filter({ hasText: 'Heredado E2E' });
+  await expect(legacyRow).toBeVisible();
+  await expect(legacyRow).toContainText('Marca Heredada');
+  await expect(legacyRow).toContainText('$ 30.000');
+});
+
+test('product form shows the resolved brand, read-only cents and facet selectors', async ({
+  page,
+}) => {
+  const brand = await prisma.brand.create({
+    data: { slug: `formulario-${randomUUID().slice(0, 8)}`, name: "D'Adriana" },
+  });
+  const skinAttribute = await prisma.attribute.create({
+    data: { code: 'skin_type', name: 'Tipo de piel', type: 'SELECT', isFilterable: true },
+  });
+  const dry = await prisma.attributeValue.create({
+    data: { attributeId: skinAttribute.id, code: 'DRY', label: 'Seca' },
+  });
+  const product = await createProduct({
+    slug: 'formulario-v2-e2e',
+    name: 'Formulario V2',
+    brand: "D'Adriana",
+    brandId: brand.id,
+    priceLabel: '$ 45.000',
+    priceCents: 4_500_000n,
+    size: '400 ml',
+    skinTypes: ['DRY'],
+    usageTypes: ['NIGHTLY'],
+  });
+  await prisma.productAttributeValue.create({
+    data: {
+      productId: product.id,
+      attributeId: skinAttribute.id,
+      attributeValueId: dry.id,
+    },
+  });
+  await prisma.productVariant.create({
+    data: {
+      productId: product.id,
+      presentation: '400 ml',
+      priceCents: 4_500_000n,
+      isDefault: true,
+    },
+  });
+
+  await login(page);
+  await page.goto(`/admin/products/${product.id}`);
+
+  await expect(page.getByLabel('Marca')).toHaveValue("D'Adriana");
+  await expect(page.locator('#product-brand-hint')).toHaveText("Marca resuelta: D'Adriana");
+
+  const cents = page.getByLabel('Precio (centavos)');
+  await expect(cents).toHaveValue('4500000');
+  await expect(cents).toHaveAttribute('readonly');
+  await expect(page.getByText('$ 45.000 · derivado del precio en texto')).toBeVisible();
+
+  await expect(page.getByLabel('Presentación')).toHaveValue('400 ml');
+  await expect(
+    page.getByText('Alimenta la presentación de la variante por defecto.'),
+  ).toBeVisible();
+
+  await expect(page.getByLabel('Seca')).toBeChecked();
+  await expect(page.getByLabel('Nocturno')).toBeChecked();
+});
+
+test('editing the brand text resolves and creates the brand on save', async ({ page }) => {
+  const brand = await prisma.brand.create({
+    data: { slug: `origen-${randomUUID().slice(0, 8)}`, name: 'Marca Origen' },
+  });
+  const product = await createProduct({
+    slug: 'marca-edicion-e2e',
+    name: 'Marca Edición',
+    brand: 'Marca Origen',
+    brandId: brand.id,
+    priceLabel: '$ 10.000',
+  });
+
+  await login(page);
+  await page.goto(`/admin/products/${product.id}`);
+  await expect(page.locator('#product-brand-hint')).toHaveText('Marca resuelta: Marca Origen');
+
+  await page.getByLabel('Marca').fill('Marca Destino');
+  await expect(page.locator('#product-brand-hint')).toHaveText(
+    'Se resolverá la marca «Marca Destino» al guardar.',
+  );
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByText('Cambios guardados correctamente.')).toBeVisible();
+
+  const renamed = await prisma.brand.findFirstOrThrow({ where: { slug: 'marca-destino' } });
+  expect(renamed.name).toBe('Marca Destino');
+  const saved = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
+  expect(saved.brandId).toBe(renamed.id);
+  expect(saved.brand).toBe('Marca Destino');
+  await expect(page.locator('#product-brand-hint')).toHaveText('Marca resuelta: Marca Destino');
 });
 
 test('products screens pass axe 2.2 AA at 375 and 1440', async ({ page }) => {

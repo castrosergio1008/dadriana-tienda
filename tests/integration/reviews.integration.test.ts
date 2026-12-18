@@ -422,6 +422,46 @@ describe('admin review moderation', () => {
   });
 });
 
+describe('product rating aggregate (DD-CAT-03 section 4)', () => {
+  it('recomputes products.ratingAverage/ratingCount on approve, reject and delete', async () => {
+    const productId = await seedProduct();
+    const cookie = await sessionCookie();
+    const ids: string[] = [];
+    for (const rating of [5, 4, 3]) {
+      const created = await postReview('crema-facial', validReview({ rating }));
+      const payload = (await created.json()) as { id: string };
+      ids.push(payload.id);
+    }
+
+    // Pending reviews never affect the aggregate.
+    let product = await prisma.product.findUniqueOrThrow({ where: { id: productId } });
+    expect(product.ratingAverage).toBeNull();
+    expect(product.ratingCount).toBe(0);
+
+    for (const id of ids) {
+      const response = await adminPatchReview(id, cookie, { status: 'APPROVED' });
+      expect(response.status).toBe(200);
+    }
+    product = await prisma.product.findUniqueOrThrow({ where: { id: productId } });
+    expect(product.ratingAverage).toBe(4);
+    expect(product.ratingCount).toBe(3);
+
+    // Rejecting one leaves two approved reviews: (5 + 4) / 2 = 4.5.
+    const rejected = await adminPatchReview(ids[2] as string, cookie, { status: 'REJECTED' });
+    expect(rejected.status).toBe(200);
+    product = await prisma.product.findUniqueOrThrow({ where: { id: productId } });
+    expect(product.ratingAverage).toBe(4.5);
+    expect(product.ratingCount).toBe(2);
+
+    // Deleting one leaves a single approved review.
+    const deleted = await adminDeleteReview(ids[0] as string, cookie);
+    expect(deleted.status).toBe(204);
+    product = await prisma.product.findUniqueOrThrow({ where: { id: productId } });
+    expect(product.ratingAverage).toBe(4);
+    expect(product.ratingCount).toBe(1);
+  });
+});
+
 describe('product details migration A', () => {
   it('backfills instructions from howToUse and defaults the new arrays', async () => {
     const product = await prisma.product.create({

@@ -4,6 +4,11 @@
 // and unit tests share exactly the same contract. `aggregateRating` is emitted
 // only when at least one approved review exists: a product without reviews must
 // never advertise an invented rating.
+//
+// DD-CAT-V2 M4: the structured price is deliberately NOT part of this SEO
+// contract. The approved JSON-LD/OG metadata has no `offers`/price field, so
+// carrying `priceCents`/`currency` here would be dead input; adding price rich
+// results would change the public metadata contract and needs its own DD (F3).
 
 import type { Metadata } from 'next';
 
@@ -27,7 +32,9 @@ export type ProductMetadataInput = {
   product: {
     slug: string;
     name: string;
+    /** Legacy free-text brand; `brandName` (DD-CAT-V2 M1) wins when present. */
     brand: string;
+    brandName?: string;
     seoTitle: string | null;
     seoDescription: string | null;
     shortDescription: string | null;
@@ -96,10 +103,14 @@ function resolveSeoImage(
   };
 }
 
+function brandOf(input: ProductMetadataInput): string {
+  return nonEmpty(input.product.brandName) ?? input.product.brand;
+}
+
 function resolveTitle(input: ProductMetadataInput): string {
   return (
     nonEmpty(input.product.seoTitle) ??
-    `${input.product.name} — ${input.product.brand} | ${SITE_NAME}`
+    `${input.product.name} — ${brandOf(input)} | ${SITE_NAME}`
   );
 }
 
@@ -182,7 +193,7 @@ export function buildProductJsonLd(
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: input.product.name,
-    brand: { '@type': 'Brand', name: input.product.brand },
+    brand: { '@type': 'Brand', name: brandOf(input) },
     url: `${input.siteUrl.replace(/\/+$/, '')}/productos/${input.product.slug}`,
     inLanguage: 'es-CO',
   };

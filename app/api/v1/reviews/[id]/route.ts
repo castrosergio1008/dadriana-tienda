@@ -23,6 +23,7 @@ import {
 import { getMediaRuntime } from '@/lib/media-runtime';
 import {
   parseReviewStatus,
+  recalculateProductRating,
   toAdminReviewDto,
   type AdminReviewRow,
 } from '@/lib/reviews';
@@ -133,6 +134,8 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
     await runtime.prisma.$transaction(async (tx) => {
       await tx.review.update({ where: { id }, data: updateData });
       if (payload.status !== undefined) {
+        // DD-CAT-03 section 4: keep the denormalized card aggregate in sync.
+        await recalculateProductRating(tx, existing.productId);
         await writeAudit(
           tx,
           { actorId: session.adminId, actorType: 'ADMIN' },
@@ -209,6 +212,8 @@ export async function DELETE(request: Request, context: RouteContext): Promise<R
 
     await runtime.prisma.$transaction(async (tx) => {
       await tx.review.delete({ where: { id } });
+      // DD-CAT-03 section 4: a deleted approved review changes the aggregate.
+      await recalculateProductRating(tx, existing.productId);
       await writeAudit(
         tx,
         { actorId: session.adminId, actorType: 'ADMIN' },

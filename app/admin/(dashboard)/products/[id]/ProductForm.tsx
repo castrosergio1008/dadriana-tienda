@@ -30,6 +30,7 @@ import {
   type ProductFormState,
 } from '@/lib/product-form';
 import { SKIN_TYPE_LABELS, USAGE_TYPE_LABELS } from '@/lib/product-labels';
+import { formatPriceCents } from '@/lib/price-format';
 
 const inputClass = 'rounded-small border border-surface-alt bg-white px-3 py-2 text-ink';
 const labelClass = 'text-sm font-medium text-ink';
@@ -145,6 +146,19 @@ export function ProductForm({ id }: { id: string }) {
   const usedMediaIds = galleryMediaIdSet(gallery);
   const availableMedia = mediaItems.filter((item) => !usedMediaIds.has(item.id));
   const selectedMedia = mediaItems.find((item) => item.id === addMediaId) ?? null;
+  const resolvedBrandName = form.brandName?.trim() ?? '';
+  const pendingBrand = form.brand.trim();
+  const brandHint =
+    resolvedBrandName.length === 0
+      ? 'Se creará la marca al guardar.'
+      : pendingBrand === resolvedBrandName
+        ? `Marca resuelta: ${resolvedBrandName}`
+        : `Se resolverá la marca «${pendingBrand}» al guardar.`;
+  const formattedPriceCents =
+    form.priceCents !== undefined && form.priceCents.trim().length > 0
+      ? // BigInt, never Number: prices above 2^53 cents would lose precision.
+        formatPriceCents(BigInt(form.priceCents), form.currency)
+      : null;
 
   return (
     <form
@@ -175,7 +189,11 @@ export function ProductForm({ id }: { id: string }) {
         {statusMessage ?? ''}
       </div>
       {error !== null ? (
-        <p role="alert" className="rounded-small bg-surface-alt px-3 py-2 text-sm text-ink">
+        <p
+          role="alert"
+          aria-live="assertive"
+          className="rounded-small bg-surface-alt px-3 py-2 text-sm text-ink"
+        >
           {error}
         </p>
       ) : null}
@@ -213,8 +231,12 @@ export function ProductForm({ id }: { id: string }) {
               maxLength={120}
               value={form.brand}
               onChange={(event) => updateField('brand', event.target.value)}
+              aria-describedby="product-brand-hint"
               className={inputClass}
             />
+            <p id="product-brand-hint" className="text-xs text-ink/70">
+              {brandHint}
+            </p>
           </div>
           <div className="grid gap-1.5">
             <label htmlFor="product-slug" className={labelClass}>
@@ -262,6 +284,24 @@ export function ProductForm({ id }: { id: string }) {
               placeholder="$ 45.000"
               className={inputClass}
             />
+          </div>
+          <div className="grid gap-1.5">
+            <label htmlFor="product-price-cents" className={labelClass}>
+              Precio (centavos)
+            </label>
+            <input
+              id="product-price-cents"
+              type="text"
+              readOnly
+              value={form.priceCents ?? ''}
+              aria-describedby="product-price-cents-hint"
+              className={`${inputClass} cursor-not-allowed bg-surface-alt/40`}
+            />
+            <p id="product-price-cents-hint" className="text-xs text-ink/70">
+              {formattedPriceCents === null
+                ? 'El servidor deriva este valor del precio en texto.'
+                : `${formattedPriceCents} · derivado del precio en texto`}
+            </p>
           </div>
           <div className="grid gap-1.5">
             <label htmlFor="product-seo-title" className={labelClass}>
@@ -338,9 +378,13 @@ export function ProductForm({ id }: { id: string }) {
               maxLength={40}
               value={form.size}
               onChange={(event) => updateField('size', event.target.value)}
+              aria-describedby="product-size-hint"
               placeholder="400 ml"
               className={inputClass}
             />
+            <p id="product-size-hint" className="text-xs text-ink/70">
+              Alimenta la presentación de la variante por defecto.
+            </p>
           </div>
           <div className="grid gap-1.5 md:col-span-2">
             <span className={labelClass}>Beneficios (máximo 5)</span>

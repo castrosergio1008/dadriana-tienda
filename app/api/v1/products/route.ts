@@ -3,12 +3,16 @@ import type { Prisma } from '@prisma/client';
 import { ApiError, jsonResponse, newRequestId, okEnvelope } from '@/lib/admin-errors';
 import { getClientIp, hashIp, readUserAgent } from '@/lib/admin-auth';
 import {
+  normalizeBrandSlug,
   parseProductPayload,
   productApiError,
   proposeSlug,
   ProductContentError,
+  syncLegacyFacetArrays,
   toProductDto,
+  toPublicVariantDto,
   loadProductGalleries,
+  type ProductRow,
 } from '@/lib/product-catalog';
 import {
   encodeProductCursor,
@@ -81,6 +85,7 @@ export async function GET(request: Request): Promise<Response> {
       where,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
+      include: { brandRef: { select: { id: true, name: true } } },
     });
 
     const hasMore = rows.length > query.limit;
@@ -98,7 +103,11 @@ export async function GET(request: Request): Promise<Response> {
     return jsonResponse(
       okEnvelope({
         items: pageRows.map((row) =>
-          toProductDto({ ...row, gallery: galleries.get(row.slug) ?? [] }),
+          toProductDto({
+            ...row,
+            brandName: row.brandRef?.name ?? row.brand,
+            gallery: galleries.get(row.slug) ?? [],
+          }),
         ),
         nextCursor,
       }),
@@ -107,6 +116,40 @@ export async function GET(request: Request): Promise<Response> {
   } catch (error) {
     return routeErrorResponse(error, requestId, 'product-list');
   }
+}
+
+/** DD-CAT-V2 M1: reuse the live brand with the proposed slug or create it. */
+async function resolveBrand(
+  tx: Prisma.TransactionClient,
+  payload: { brandId?: string | null; brand?: string },
+): Promise<{ id: string; name: string }> {
+  if (payload.brandId !== undefined && payload.brandId !== null) {
+    const brand = await tx.brand.findFirst({
+      where: { id: payload.brandId, deletedAt: null },
+      select: { id: true, name: true },
+    });
+    if (brand === null) {
+      throw new ApiError(404, 'BRAND_NOT_FOUND', 'The brand was not found.');
+    }
+    return brand;
+  }
+  const name = payload.brand?.trim() ?? '';
+  if (name.length === 0) {
+    // No brand at all (or `brandId: null`): the reserved "sin-marca" row.
+    const reserved = await tx.brand.findFirst({
+      where: { slug: 'sin-marca', deletedAt: null },
+      select: { id: true, name: true },
+    });
+    if (reserved !== null) return reserved;
+    return tx.brand.create({ data: { slug: 'sin-marca', name: 'Sin marca' } });
+  }
+  const slug = normalizeBrandSlug(name);
+  const existing = await tx.brand.findFirst({
+    where: { slug, deletedAt: null },
+    select: { id: true, name: true },
+  });
+  if (existing !== null) return existing;
+  return tx.brand.create({ data: { slug, name } });
 }
 
 /** Creates a product. The slug is proposed from the name when omitted. */
@@ -125,7 +168,7 @@ export async function POST(request: Request): Promise<Response> {
 
     const slug = payload.slug ?? proposeSlug(payload.name);
     const conflict = await runtime.prisma.product.findFirst({
-      where: { slug },
+      where: { slug, deletedAt: null },
       select: { id: true },
     });
     if (conflict !== null) {
@@ -139,13 +182,46 @@ export async function POST(request: Request): Promise<Response> {
     const userAgent = readUserAgent(request.headers);
 
     let createdId: string;
+    let createdBrandName: string;
     try {
-      createdId = await runtime.prisma.$transaction(async (tx) => {
+      const result = await runtime.prisma.$transaction(async (tx) => {
+        const brand = await resolveBrand(tx, payload);
+        const categoryIds = payload.categoryIds ?? [];
+        if (categoryIds.length > 0) {
+          const found = await tx.category.findMany({
+            where: { id: { in: categoryIds }, deletedAt: null },
+            select: { id: true },
+          });
+          if (found.length !== new Set(categoryIds).size) {
+            throw new ApiError(
+              404,
+              'CATEGORY_NOT_FOUND',
+              'One or more categories were not found.',
+            );
+          }
+        }
+        const attributeValueIds = payload.attributeValueIds ?? [];
+        const attributeValues =
+          attributeValueIds.length === 0
+            ? []
+            : await tx.attributeValue.findMany({
+                where: { id: { in: attributeValueIds } },
+                select: { id: true, attributeId: true },
+              });
+        if (attributeValues.length !== new Set(attributeValueIds).size) {
+          throw new ApiError(
+            404,
+            'ATTRIBUTE_NOT_FOUND',
+            'One or more attribute values were not found.',
+          );
+        }
+
         const created = await tx.product.create({
           data: {
             slug,
             name: payload.name,
-            brand: payload.brand,
+            brand: brand.name,
+            brandRef: { connect: { id: brand.id } },
             shortDescription: payload.shortDescription,
             description: payload.description,
             instructions: payload.instructions,
@@ -156,29 +232,79 @@ export async function POST(request: Request): Promise<Response> {
             usageTypes: payload.usageTypes,
             ingredients: payload.ingredients,
             priceLabel: payload.priceLabel,
+            priceCents: payload.priceCents ?? null,
+            currency: payload.currency ?? 'COP',
+            taxRateBp: payload.taxRateBp ?? 1900,
+            publishedAt: payload.published ? new Date() : null,
             available: payload.available,
             published: payload.published,
             seoTitle: payload.seoTitle,
             seoDescription: payload.seoDescription,
           },
         });
+
+        if (categoryIds.length > 0) {
+          await tx.productCategory.createMany({
+            data: categoryIds.map((categoryId, index) => ({
+              productId: created.id,
+              categoryId,
+              isPrimary: index === 0,
+              position: index,
+            })),
+            skipDuplicates: true,
+          });
+        }
+        for (const value of attributeValues) {
+          await tx.productAttributeValue.create({
+            data: {
+              productId: created.id,
+              attributeId: value.attributeId,
+              attributeValueId: value.id,
+            },
+          });
+        }
+        if (payload.attributeValueIds === undefined) {
+          await syncLegacyFacetArrays(
+            tx,
+            created.id,
+            payload.skinTypes,
+            payload.usageTypes,
+            { replace: false },
+          );
+        }
+        await tx.productVariant.create({
+          data: {
+            productId: created.id,
+            presentation: payload.presentation ?? payload.size ?? null,
+            priceCents: payload.priceCents ?? null,
+            status: 'ACTIVE',
+            isDefault: true,
+            position: 0,
+          },
+        });
+
         await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
           action: 'product.create',
           entityType: 'product',
-          entityId: created.slug,
+          entityId: created.id,
           after: {
             slug: created.slug,
             name: created.name,
             brand: created.brand,
-            priceLabel: created.priceLabel,
+            brandId: created.brandId,
+            priceCents: created.priceCents === null ? null : created.priceCents.toString(),
+            currency: created.currency,
+            taxRateBp: created.taxRateBp,
             available: created.available,
             published: created.published,
           },
           userAgent,
           ipHash,
         });
-        return created.id;
+        return { id: created.id, brandName: brand.name };
       });
+      createdId = result.id;
+      createdBrandName = result.brandName;
     } catch (error) {
       if (isSlugUniqueViolation(error)) {
         throw new ApiError(409, 'SLUG_CONFLICT', 'The slug is already in use.');
@@ -192,7 +318,42 @@ export async function POST(request: Request): Promise<Response> {
     if (created === null) {
       throw new ApiError(500, 'INTERNAL', 'The product could not be read after creation.');
     }
-    return jsonResponse(okEnvelope(toProductDto({ ...created, gallery: [] })), {
+    const defaultVariant = await runtime.prisma.productVariant.findFirst({
+      where: { productId: createdId, isDefault: true, deletedAt: null },
+      select: {
+        id: true,
+        presentation: true,
+        priceCents: true,
+        compareAtPriceCents: true,
+        isDefault: true,
+        status: true,
+      },
+    });
+    const resolvedFacets = await runtime.prisma.productAttributeValue.findMany({
+      where: { productId: createdId },
+      select: {
+        attributeValue: {
+          select: {
+            code: true,
+            label: true,
+            attribute: { select: { code: true } },
+          },
+        },
+      },
+    });
+    const row: ProductRow = {
+      ...created,
+      brandId: created.brandId ?? null,
+      brandName: createdBrandName,
+      categoryIds: payload.categoryIds ?? [],
+      attributeValues: resolvedFacets.map((entry) => ({
+        attributeCode: entry.attributeValue.attribute.code,
+        valueCode: entry.attributeValue.code,
+        label: entry.attributeValue.label,
+      })),
+      variants: defaultVariant === null ? [] : [toPublicVariantDto(defaultVariant)],
+    };
+    return jsonResponse(okEnvelope(toProductDto({ ...row, gallery: [] })), {
       status: 201,
     });
   } catch (error) {

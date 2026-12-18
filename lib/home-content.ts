@@ -10,6 +10,7 @@ import {
   parseLocalImagePath,
   resolveSelections,
   type GalleryRow,
+  type ProductCardBadge,
   type ProductCardData,
 } from './product-catalog';
 
@@ -225,6 +226,46 @@ function parseImage(value: unknown): string | null {
   return parseLocalImagePath(value);
 }
 
+const CARD_BADGES: ReadonlySet<string> = new Set(['new', 'sale', 'low_stock', 'out_of_stock']);
+
+function parseCardBadge(value: unknown): ProductCardBadge | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'string' && CARD_BADGES.has(value)) return value as ProductCardBadge;
+  return null;
+}
+
+function parseCardRatingAverage(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 5) {
+    return null;
+  }
+  return Math.round(value * 10) / 10;
+}
+
+function parseCardRatingCount(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 1_000_000) {
+    return null;
+  }
+  return value;
+}
+
+/** Accepts only a parseable date string; anything else is dropped. */
+function parseCardPublishedAt(value: unknown): string | null {
+  const text = readNonEmptyString(value, 40);
+  if (text === null) return null;
+  return Number.isNaN(new Date(text).getTime()) ? null : text;
+}
+
+/** DD-CAT-03: the rating block is only emitted when it is statistically meaningful. */
+function visibleCardRating(
+  average: number | null,
+  count: number | null,
+): { ratingAverage?: number; ratingCount?: number } {
+  if (count !== null && count > 0 && average !== null && count >= 3 && average >= 4) {
+    return { ratingAverage: average, ratingCount: count };
+  }
+  return count !== null && count > 0 ? { ratingCount: count } : {};
+}
+
 function parseProduct(value: unknown): ProductCardData | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return null;
@@ -247,9 +288,24 @@ function parseProduct(value: unknown): ProductCardData | null {
   const brand = readNonEmptyString(record.brand, 200);
   const image = parseImage(record.image);
   const priceLabel = readNonEmptyString(record.priceLabel, 100);
+  const benefit = readNonEmptyString(record.benefit, 200);
+  const presentationLabel = readNonEmptyString(record.presentationLabel, 200);
+  const compareAtPrice = readNonEmptyString(record.compareAtPrice, 100);
+  const publishedAt = parseCardPublishedAt(record.publishedAt);
+  const rating = visibleCardRating(
+    parseCardRatingAverage(record.ratingAverage),
+    parseCardRatingCount(record.ratingCount),
+  );
+  const badge = parseCardBadge(record.badge);
   if (brand !== null) product.brand = brand;
   if (image !== null) product.image = image;
   if (priceLabel !== null) product.priceLabel = priceLabel;
+  if (benefit !== null) product.benefit = benefit;
+  if (presentationLabel !== null) product.presentationLabel = presentationLabel;
+  if (compareAtPrice !== null) product.compareAtPrice = compareAtPrice;
+  if (publishedAt !== null) product.publishedAt = publishedAt;
+  if (badge !== null) product.badge = badge;
+  Object.assign(product, rating);
   return product;
 }
 

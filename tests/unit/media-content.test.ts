@@ -192,6 +192,7 @@ describe('DTO mapping', () => {
       position: 1,
       refKey: null,
       alt: 'Slide',
+      productId: null,
     });
   });
 
@@ -243,7 +244,13 @@ describe('DTO mapping', () => {
   it('maps a standalone assignment', () => {
     expect(
       toAssignmentDto({ slot: 'HIGHLIGHT', position: 2, refKey: 'serum-vitamina-c', alt: null }),
-    ).toEqual({ slot: 'HIGHLIGHT', position: 2, refKey: 'serum-vitamina-c', alt: null });
+    ).toEqual({
+      slot: 'HIGHLIGHT',
+      position: 2,
+      refKey: 'serum-vitamina-c',
+      alt: null,
+      productId: null,
+    });
   });
 });
 

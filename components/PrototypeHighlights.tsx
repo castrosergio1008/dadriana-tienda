@@ -88,7 +88,7 @@ export function PrototypeHighlights({ items = LOCAL_HIGHLIGHTS }: PrototypeHighl
               key={highlight.slug}
               id={`destacado-${index + 1}`}
               tabIndex={-1}
-              className="snap-start scroll-mt-28 rounded-card"
+              className="w-72 shrink-0 snap-start scroll-mt-28 rounded-card"
             >
               <ProductCard
                 product={{

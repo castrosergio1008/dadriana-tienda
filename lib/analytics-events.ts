@@ -18,7 +18,11 @@ export type ProductViewItem = {
   item_id: string;
   item_name?: string;
   item_brand?: string;
+  /** DD-CAT-V2 M1/M4: structured brand id and price. */
+  item_brand_id?: string;
   price?: string;
+  price_cents?: string;
+  currency?: string;
 };
 
 export type ProductViewEvent = {
@@ -32,6 +36,10 @@ export type PdpViewLog = {
   item_id: string;
   item_name?: string;
   item_brand?: string;
+  /** DD-CAT-V2 M1/M4: resolved brand id and structured price. */
+  item_brand_id?: string;
+  price_cents?: string;
+  currency?: string;
   requestId?: string;
 };
 
@@ -47,13 +55,19 @@ export type AnalyticsProductItemInput = {
   item_id: unknown;
   item_name?: unknown;
   item_brand?: unknown;
+  item_brand_id?: unknown;
   price?: unknown;
+  price_cents?: unknown;
+  currency?: unknown;
 };
 
 export type PdpViewInput = {
   item_id: unknown;
   item_name?: unknown;
   item_brand?: unknown;
+  item_brand_id?: unknown;
+  price_cents?: unknown;
+  currency?: unknown;
   requestId?: unknown;
 };
 
@@ -63,6 +77,7 @@ const MAX_ID_LENGTH = 180;
 const MAX_NAME_LENGTH = 200;
 const MAX_BRAND_LENGTH = 120;
 const MAX_PRICE_LENGTH = 60;
+const MAX_CURRENCY_LENGTH = 8;
 const MAX_REQUEST_ID_LENGTH = 120;
 
 /** Trims, removes control characters and caps the length; null when empty. */
@@ -147,10 +162,16 @@ export function trackProductView(
     const entry: ProductViewItem = { item_id: itemId };
     const name = sanitizeText(item.item_name, MAX_NAME_LENGTH);
     const brand = sanitizeText(item.item_brand, MAX_BRAND_LENGTH);
+    const brandId = sanitizeId(item.item_brand_id);
     const price = sanitizeText(item.price, MAX_PRICE_LENGTH);
+    const priceCents = sanitizeText(item.price_cents, MAX_PRICE_LENGTH);
+    const currency = sanitizeText(item.currency, MAX_CURRENCY_LENGTH);
     if (name !== null) entry.item_name = name;
     if (brand !== null) entry.item_brand = brand;
+    if (brandId !== null) entry.item_brand_id = brandId;
     if (price !== null) entry.price = price;
+    if (priceCents !== null) entry.price_cents = priceCents;
+    if (currency !== null) entry.currency = currency;
     normalized.push(entry);
   }
 
@@ -179,9 +200,15 @@ export function trackPdpView(
   };
   const name = sanitizeText(input.item_name, MAX_NAME_LENGTH);
   const brand = sanitizeText(input.item_brand, MAX_BRAND_LENGTH);
+  const brandId = sanitizeId(input.item_brand_id);
+  const priceCents = sanitizeText(input.price_cents, MAX_PRICE_LENGTH);
+  const currency = sanitizeText(input.currency, MAX_CURRENCY_LENGTH);
   const requestId = sanitizeText(input.requestId, MAX_REQUEST_ID_LENGTH);
   if (name !== null) entry.item_name = name;
   if (brand !== null) entry.item_brand = brand;
+  if (brandId !== null) entry.item_brand_id = brandId;
+  if (priceCents !== null) entry.price_cents = priceCents;
+  if (currency !== null) entry.currency = currency;
   if (requestId !== null) entry.requestId = requestId;
 
   log(JSON.stringify(entry));

@@ -6,6 +6,10 @@ import { hashAdminPassword } from '@/lib/admin-auth';
 import { createRuntime, setMediaRuntime, type MediaRuntime } from '@/lib/media-runtime';
 import { InMemoryStorageAdapter, type StorageAdapter } from '@/lib/media-storage';
 
+import { splitSqlStatements } from './sql-splitter';
+
+export { splitSqlStatements } from './sql-splitter';
+
 export const TEST_ORIGIN = 'http://localhost:3000';
 export const TEST_HOST = 'localhost:3000';
 
@@ -16,17 +20,6 @@ function adminPasswordHash(): string {
   return cachedPasswordHash;
 }
 
-function sqlStatements(sql: string): string[] {
-  const withoutComments = sql
-    .split('\n')
-    .filter((line) => !line.trim().startsWith('--'))
-    .join('\n');
-  return withoutComments
-    .split(';')
-    .map((statement) => statement.trim())
-    .filter((statement) => statement.length > 0);
-}
-
 /** Applies the expand-only migrations to an ephemeral database. */
 export async function applyMediaSchema(prisma: PrismaClient): Promise<void> {
   const migrations = [
@@ -35,11 +28,30 @@ export async function applyMediaSchema(prisma: PrismaClient): Promise<void> {
     '20261212000000_add_media_audit_hash_chain/migration.sql',
     '20261215000000_add_product_catalog/migration.sql',
     '20261216000000_add_product_details_and_reviews/migration.sql',
+    '20261217000000_drop_app_config_updated_at_default/migration.sql',
+    '20261218000000_add_brands/migration.sql',
+    '20261218000001_add_categories/migration.sql',
+    '20261218000002_add_attributes/migration.sql',
+    '20261218000003_add_product_price_fields/migration.sql',
+    '20261218000004_add_product_variants/migration.sql',
+    '20261218000005_add_media_assignment_product_id/migration.sql',
+    '20261217000000_add_product_card_fields/migration.sql',
   ];
+  // Children first: media_assignments/product_variants reference products, and
+  // the join/reference tables reference their parents. `products` is dropped
+  // only after its dependent tables.
   const drop = `
     DROP TABLE IF EXISTS "reviews" CASCADE;
-    DROP TABLE IF EXISTS "products" CASCADE;
+    DROP TABLE IF EXISTS "variant_attribute_values" CASCADE;
+    DROP TABLE IF EXISTS "product_variants" CASCADE;
+    DROP TABLE IF EXISTS "product_attribute_values" CASCADE;
+    DROP TABLE IF EXISTS "attribute_values" CASCADE;
+    DROP TABLE IF EXISTS "attributes" CASCADE;
+    DROP TABLE IF EXISTS "product_categories" CASCADE;
+    DROP TABLE IF EXISTS "categories" CASCADE;
     DROP TABLE IF EXISTS "media_assignments" CASCADE;
+    DROP TABLE IF EXISTS "products" CASCADE;
+    DROP TABLE IF EXISTS "brands" CASCADE;
     DROP TABLE IF EXISTS "media" CASCADE;
     DROP TABLE IF EXISTS "admin_sessions" CASCADE;
     DROP TABLE IF EXISTS "admin_audit" CASCADE;
@@ -47,10 +59,13 @@ export async function applyMediaSchema(prisma: PrismaClient): Promise<void> {
     DROP TYPE IF EXISTS "ReviewStatus" CASCADE;
     DROP TYPE IF EXISTS "UsageType" CASCADE;
     DROP TYPE IF EXISTS "SkinType" CASCADE;
+    DROP TYPE IF EXISTS "AttributeType" CASCADE;
+    DROP TYPE IF EXISTS "VariantStatus" CASCADE;
     DROP TYPE IF EXISTS "MediaSlot" CASCADE;
     DROP TYPE IF EXISTS "MediaScope" CASCADE;
+    DROP FUNCTION IF EXISTS "catalog_price_label_to_cents"(text);
   `;
-  for (const statement of sqlStatements(drop)) {
+  for (const statement of splitSqlStatements(drop)) {
     await prisma.$executeRawUnsafe(statement);
   }
   for (const migration of migrations) {
@@ -58,9 +73,13 @@ export async function applyMediaSchema(prisma: PrismaClient): Promise<void> {
       new URL(`../../../prisma/migrations/${migration}`, import.meta.url),
       'utf8',
     );
-    for (const statement of sqlStatements(sql)) {
-      await prisma.$executeRawUnsafe(statement);
-    }
+    // One transaction per migration pins a single connection: M1/M3/M4/M6 use
+    // CREATE TEMPORARY TABLE/VIEW, which is invisible across pool connections.
+    await prisma.$transaction(async (tx) => {
+      for (const statement of splitSqlStatements(sql)) {
+        await tx.$executeRawUnsafe(statement);
+      }
+    }, { timeout: 60_000 });
   }
 }
 
@@ -72,7 +91,17 @@ export async function resetMediaData(prisma: PrismaClient): Promise<void> {
   await prisma.adminAudit.deleteMany({});
   await prisma.adminSession.deleteMany({});
   await prisma.rateLimitEvent.deleteMany({});
+  // FK-safe order: products first (RESTRICT/CASCADE), then the new join and
+  // reference tables from child to parent.
   await prisma.product.deleteMany({});
+  await prisma.variantAttributeValue.deleteMany({});
+  await prisma.productVariant.deleteMany({});
+  await prisma.productCategory.deleteMany({});
+  await prisma.productAttributeValue.deleteMany({});
+  await prisma.attributeValue.deleteMany({});
+  await prisma.attribute.deleteMany({});
+  await prisma.category.deleteMany({});
+  await prisma.brand.deleteMany({});
 }
 
 /** Installs an in-memory-storage runtime over the ephemeral database. */

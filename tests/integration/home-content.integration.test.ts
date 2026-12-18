@@ -162,6 +162,7 @@ describe('loadHomeContent against app_config', () => {
         name: 'Crema sintética QA',
         brand: "D'Adriana",
         availability: 'out_of_stock',
+        badge: 'out_of_stock',
       },
     ]);
   });
@@ -203,6 +204,7 @@ describe('loadHomeContent against app_config', () => {
         name: 'Crema sintética QA',
         brand: "D'Adriana",
         availability: 'out_of_stock',
+        badge: 'out_of_stock',
       },
     ]);
     expect(JSON.stringify(content.selections)).not.toContain('priceLabel');

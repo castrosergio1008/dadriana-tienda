@@ -12,6 +12,7 @@ import {
   type ProductListResponse,
 } from '@/lib/admin-api';
 import type { ProductListStatus } from '@/lib/product-pagination';
+import { formatPriceCents } from '@/lib/price-format';
 
 const PAGE_LIMIT = 50;
 
@@ -28,6 +29,20 @@ function statusLabel(product: ProductDto): string {
 
 function availabilityLabel(product: ProductDto): string {
   return product.available ? 'Disponible' : 'Agotado';
+}
+
+// DD-CAT-V2 M1: the resolved brand wins; the legacy text is the fallback.
+function displayBrand(product: ProductDto): string {
+  return product.brandName ?? product.brand;
+}
+
+// DD-CAT-V2 M4: the structured price is formatted; the label is the fallback.
+function displayPrice(product: ProductDto): string {
+  if (product.priceCents !== null && product.priceCents !== undefined) {
+    // BigInt, never Number: prices above 2^53 cents would lose precision.
+    return formatPriceCents(BigInt(product.priceCents), product.currency ?? 'COP');
+  }
+  return product.priceLabel ?? '—';
 }
 
 export function ProductsList() {
@@ -359,9 +374,9 @@ export function ProductsList() {
                 return (
                   <tr key={product.id} className="border-b border-surface-alt last:border-0">
                     <td className="px-4 py-3 font-medium text-ink">{product.name}</td>
-                    <td className="px-4 py-3 text-ink">{product.brand}</td>
+                    <td className="px-4 py-3 text-ink">{displayBrand(product)}</td>
                     <td className="px-4 py-3 text-ink/70">{product.slug}</td>
-                    <td className="px-4 py-3 text-ink">{product.priceLabel ?? '—'}</td>
+                    <td className="px-4 py-3 text-ink">{displayPrice(product)}</td>
                     <td className="px-4 py-3 text-ink">{statusLabel(product)}</td>
                     <td className="px-4 py-3 text-ink">{availabilityLabel(product)}</td>
                     <td className="px-4 py-3 text-ink">{product.gallery.length}</td>

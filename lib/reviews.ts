@@ -6,6 +6,8 @@
 
 import 'server-only';
 
+import type { PrismaClient } from '@prisma/client';
+
 import { ApiError } from './admin-errors';
 import type {
   AdminReviewDto,
@@ -248,6 +250,43 @@ export function buildReviewSummary(
   return buildReviewSummaryFromCounts(
     [...counts.entries()].map(([rating, count]) => ({ rating, count })),
   );
+}
+
+/** Denormalized rating aggregate stored on `products` (DD-CAT-03 section 4). */
+export type ProductRatingAggregate = {
+  ratingAverage: number | null;
+  ratingCount: number;
+};
+
+/** Minimal persistence shape so the helper also runs inside a transaction. */
+export type ReviewRatingRepository = Pick<PrismaClient, 'review' | 'product'>;
+
+/**
+ * DD-CAT-03 section 4: recomputes `products.ratingAverage` / `ratingCount` from
+ * the APPROVED reviews only and persists them. Called after approving,
+ * rejecting or deleting a review so the card aggregate never drifts from the
+ * review table. Unknown or missing products are left untouched.
+ */
+export async function recalculateProductRating(
+  prisma: ReviewRatingRepository,
+  productId: string,
+): Promise<ProductRatingAggregate> {
+  const grouped = await prisma.review.groupBy({
+    by: ['rating'],
+    where: { productId, status: 'APPROVED' },
+    _count: { _all: true },
+  });
+  const summary = buildReviewSummaryFromCounts(
+    grouped.map((entry) => ({ rating: entry.rating, count: entry._count._all })),
+  );
+  await prisma.product.update({
+    where: { id: productId },
+    data: {
+      ratingAverage: summary.average,
+      ratingCount: summary.count,
+    },
+  });
+  return { ratingAverage: summary.average, ratingCount: summary.count };
 }
 
 export type PublicReviewRow = {

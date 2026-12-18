@@ -122,6 +122,24 @@ describe('trackProductView', () => {
       items: [{ item_id: 'crema', item_name: 'Crema' }],
     });
   });
+
+  it('carries the structured brand id and price (DD-CAT-V2 M1/M4)', () => {
+    vi.stubGlobal('window', { dataLayer: [] });
+    const event = trackProductView([
+      {
+        item_id: 'crema-facial',
+        item_brand_id: '22222222-2222-4222-8222-222222222222',
+        price_cents: '4500000',
+        currency: 'COP',
+      },
+    ]);
+    expect(event?.items[0]).toMatchObject({
+      item_id: 'crema-facial',
+      item_brand_id: '22222222-2222-4222-8222-222222222222',
+      price_cents: '4500000',
+      currency: 'COP',
+    });
+  });
 });
 
 describe('trackPdpView', () => {
@@ -150,6 +168,36 @@ describe('trackPdpView', () => {
     expect(JSON.parse(log.mock.calls[0]?.[0] as string)).toEqual(entry);
     expect(log.mock.calls[0]?.[0]).not.toContain('utm_');
     expect(log.mock.calls[0]?.[0]).not.toContain('authorEmail');
+  });
+
+  it('carries the resolved brand id and structured price (DD-CAT-V2 M1/M4)', () => {
+    const log = vi.fn();
+
+    const entry = trackPdpView(
+      {
+        item_id: 'crema-facial',
+        item_name: 'Crema facial',
+        item_brand: "D'Adriana",
+        item_brand_id: '22222222-2222-4222-8222-222222222222',
+        price_cents: '4500000',
+        currency: 'COP',
+        requestId: 'req-v2',
+      },
+      log,
+    );
+
+    expect(entry).toEqual({
+      component: 'analytics-events',
+      event: 'pdp_view',
+      item_id: 'crema-facial',
+      item_name: 'Crema facial',
+      item_brand: "D'Adriana",
+      item_brand_id: '22222222-2222-4222-8222-222222222222',
+      price_cents: '4500000',
+      currency: 'COP',
+      requestId: 'req-v2',
+    });
+    expect(JSON.parse(log.mock.calls[0]?.[0] as string)).toEqual(entry);
   });
 
   it('rejects an invalid id without logging', () => {

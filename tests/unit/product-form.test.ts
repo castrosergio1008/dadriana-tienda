@@ -115,6 +115,13 @@ describe('productFormStateFromDto', () => {
       published: true,
       seoTitle: '',
       seoDescription: '',
+      brandId: null,
+      brandName: "D'Adriana",
+      priceCents: '',
+      currency: 'COP',
+      taxRateBp: 1900,
+      categoryIds: [],
+      presentation: '',
     });
   });
 });
@@ -139,6 +146,24 @@ describe('buildProductPatchBody', () => {
     expect(body.priceLabel).toBeNull();
     expect(body.description).toBe('Texto');
     expect(body.shortDescription).toBeNull();
+  });
+
+  it('never sends a manual priceCents nor an empty presentation (DD-CAT-V2 M4/M5)', () => {
+    const body = buildProductPatchBody(
+      form({
+        priceLabel: '$ 99.000',
+        priceCents: '9900000',
+        presentation: '50ml',
+        size: '400 ml',
+      }),
+      { includeSlug: false },
+    );
+    expect(body.priceCents).toBeUndefined();
+    expect(body.presentation).toBeUndefined();
+    expect(body.brandId).toBeUndefined();
+    expect(body.brand).toBe("D'Adriana");
+    expect(body.priceLabel).toBe('$ 99.000');
+    expect(body.size).toBe('400 ml');
   });
 });
 
@@ -212,6 +237,9 @@ describe('validateProductForm', () => {
     );
     expect(validateProductForm(form({ brand: 'x'.repeat(121) }))).toBe(
       'La marca debe tener 120 caracteres o menos.',
+    );
+    expect(validateProductForm(form({ priceLabel: 'x'.repeat(61) }))).toBe(
+      'El precio debe tener 60 caracteres o menos.',
     );
     expect(validateProductForm(form({ description: 'x'.repeat(20001) }))).toBe(
       'La descripción es demasiado larga.',

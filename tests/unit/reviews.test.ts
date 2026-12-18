@@ -13,6 +13,7 @@ import {
   parseReviewListQuery,
   parseReviewPayload,
   parseReviewStatus,
+  recalculateProductRating,
   REVIEW_RULES,
   ReviewContentError,
   reviewApiError,
@@ -20,6 +21,7 @@ import {
   toPublicReviewDto,
   type AdminReviewRow,
   type PublicReviewRow,
+  type ReviewRatingRepository,
 } from '../../lib/reviews';
 
 function validPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -362,6 +364,53 @@ describe('reviewApiError', () => {
       code: 'REVIEW_TOO_LARGE',
       message: 'Too large',
       details: { maxBytes: 8192 },
+    });
+  });
+});
+
+describe('recalculateProductRating', () => {
+  it('recomputes the aggregate from APPROVED reviews and persists it', async () => {
+    const groupBy = vi.fn().mockResolvedValue([
+      { rating: 5, _count: { _all: 2 } },
+      { rating: 4, _count: { _all: 1 } },
+    ]);
+    const update = vi.fn().mockResolvedValue({});
+    const repo = {
+      review: { groupBy },
+      product: { update },
+    } as unknown as ReviewRatingRepository;
+
+    const result = await recalculateProductRating(repo, '223e4567-e89b-12d3-a456-426614174000');
+
+    expect(result).toEqual({ ratingAverage: 4.7, ratingCount: 3 });
+    expect(groupBy).toHaveBeenCalledWith({
+      by: ['rating'],
+      where: {
+        productId: '223e4567-e89b-12d3-a456-426614174000',
+        status: 'APPROVED',
+      },
+      _count: { _all: true },
+    });
+    expect(update).toHaveBeenCalledWith({
+      where: { id: '223e4567-e89b-12d3-a456-426614174000' },
+      data: { ratingAverage: 4.7, ratingCount: 3 },
+    });
+  });
+
+  it('clears the aggregate when there are no approved reviews', async () => {
+    const groupBy = vi.fn().mockResolvedValue([]);
+    const update = vi.fn().mockResolvedValue({});
+    const repo = {
+      review: { groupBy },
+      product: { update },
+    } as unknown as ReviewRatingRepository;
+
+    const result = await recalculateProductRating(repo, '223e4567-e89b-12d3-a456-426614174000');
+
+    expect(result).toEqual({ ratingAverage: null, ratingCount: 0 });
+    expect(update).toHaveBeenCalledWith({
+      where: { id: '223e4567-e89b-12d3-a456-426614174000' },
+      data: { ratingAverage: null, ratingCount: 0 },
     });
   });
 });

@@ -14,6 +14,7 @@ import {
   type ProductPageData,
 } from '@/lib/product-catalog';
 import { SKIN_TYPE_LABELS, USAGE_TYPE_LABELS } from '@/lib/product-labels';
+import { formatPriceCents } from '@/lib/price-format';
 import {
   buildProductJsonLd,
   buildProductMetadata,
@@ -53,11 +54,13 @@ const loadWhatsappNumber = cache(async (): Promise<string | null> => {
 type PageParams = { params: Promise<{ slug: string }> };
 
 function seoInput(data: ProductPageData) {
+  const brandName = data.product.brandName ?? data.product.brand;
   return {
     product: {
       slug: data.product.slug,
       name: data.product.name,
-      brand: data.product.brand,
+      brand: brandName,
+      brandName,
       seoTitle: data.product.seoTitle,
       seoDescription: data.product.seoDescription,
       shortDescription: data.product.shortDescription,
@@ -178,12 +181,30 @@ export default async function ProductoPage({ params }: PageParams) {
   const data = await loadProductPage(slug);
   if (data === null) notFound();
 
+  const { product, gallery } = data;
+  const brandName = product.brandName ?? product.brand;
+  // DD-CAT-V2 M4: `priceCents` travels as a string because BigInt is not JSON
+  // serializable; parse it back to bigint so formatting never loses precision
+  // above 2^53.
+  const priceCents = product.priceCents === null ? null : BigInt(product.priceCents);
+  const displayPrice =
+    priceCents === null ? product.priceLabel : formatPriceCents(priceCents, product.currency);
+  const defaultVariant = product.variants.find((variant) => variant.isDefault);
+  const defaultPresentation = defaultVariant?.presentation ?? null;
+  const presentation =
+    defaultPresentation !== null && defaultPresentation.trim().length > 0
+      ? defaultPresentation
+      : product.size;
+
   // DD-CAT-02 section 9.1: one PII-free server log per sheet request. This is
   // the source of truth for `view_item` volume until GA4 is wired in F3.
   trackPdpView({
-    item_id: data.product.slug,
-    item_name: data.product.name,
-    item_brand: data.product.brand,
+    item_id: product.slug,
+    item_name: product.name,
+    item_brand: brandName,
+    item_brand_id: product.brandId,
+    price_cents: product.priceCents,
+    currency: product.currency,
     requestId: getRequestId(),
   });
 
@@ -191,12 +212,13 @@ export default async function ProductoPage({ params }: PageParams) {
   const whatsappNumber = await loadWhatsappNumber();
   const jsonLd = serializeProductJsonLd(buildProductJsonLd(seoInput(data)));
 
-  const { product, gallery } = data;
   const cta = buildWhatsappCta({
     whatsappNumber,
     name: product.name,
-    brand: product.brand,
+    brand: brandName,
     priceLabel: product.priceLabel,
+    priceCents,
+    currency: product.currency,
     available: product.available,
   });
 
@@ -206,10 +228,24 @@ export default async function ProductoPage({ params }: PageParams) {
     logWhatsappCtaUnavailable(product.slug);
   }
 
-  const skinLabels = product.skinTypes.map((value) => SKIN_TYPE_LABELS[value]);
-  const usageLabels = product.usageTypes.map((value) => USAGE_TYPE_LABELS[value]);
+  // DD-CAT-V2 M3: `product_attribute_values` is the source of truth while the
+  // legacy arrays stay as the fallback until the M8 contraction.
+  const attributeLabels = (attributeCode: string): string[] =>
+    product.attributeValues
+      .filter((value) => value.attributeCode === attributeCode)
+      .map((value) => value.label);
+  const structuredSkinLabels = attributeLabels('skin_type');
+  const structuredUsageLabels = attributeLabels('usage_type');
+  const skinLabels =
+    structuredSkinLabels.length > 0
+      ? structuredSkinLabels
+      : product.skinTypes.map((value) => SKIN_TYPE_LABELS[value]);
+  const usageLabels =
+    structuredUsageLabels.length > 0
+      ? structuredUsageLabels
+      : product.usageTypes.map((value) => USAGE_TYPE_LABELS[value]);
   const hasPresentationDetails =
-    (product.size !== null && product.size.trim().length > 0) ||
+    (presentation !== null && presentation.trim().length > 0) ||
     skinLabels.length > 0 ||
     usageLabels.length > 0;
 
@@ -258,7 +294,7 @@ export default async function ProductoPage({ params }: PageParams) {
         <div className="grid content-start gap-5">
           <div className="grid gap-2">
             <p className="text-xs font-semibold uppercase tracking-[0.06em] text-primary">
-              {product.brand}
+              {brandName}
             </p>
             <h1 className="font-[family-name:var(--font-serif)] text-4xl leading-tight text-ink md:text-5xl">
               {product.name}
@@ -271,7 +307,7 @@ export default async function ProductoPage({ params }: PageParams) {
 
           <div className="flex flex-wrap items-center gap-3">
             <p className="font-[family-name:var(--font-serif)] text-2xl text-ink">
-              {product.priceLabel ?? 'Precio en tienda'}
+              {displayPrice ?? 'Precio en tienda'}
             </p>
             <span
               className={`rounded-pill px-3 py-1 text-sm font-medium ${
@@ -286,10 +322,10 @@ export default async function ProductoPage({ params }: PageParams) {
 
           {hasPresentationDetails ? (
             <dl className="grid gap-2 text-sm text-ink">
-              {product.size !== null && product.size.trim().length > 0 ? (
+              {presentation !== null && presentation.trim().length > 0 ? (
                 <div className="flex gap-2">
                   <dt className="font-medium text-ink/70">Presentación:</dt>
-                  <dd>{product.size}</dd>
+                  <dd>{presentation}</dd>
                 </div>
               ) : null}
               {skinLabels.length > 0 ? (
@@ -435,7 +471,8 @@ export default async function ProductoPage({ params }: PageParams) {
           >
             Completa tu rutina
           </h2>
-          <ul className="flex flex-wrap gap-4">
+          {/* DD-CAT-03 §6: the same 1200 px grid as the Home selections. */}
+          <ul className="grid grid-cols-2 gap-5 md:grid-cols-3 lg:grid-cols-4">
             {data.related.map((relatedProduct) => (
               <li key={relatedProduct.slug}>
                 <ProductCard product={relatedProduct} showPrice />

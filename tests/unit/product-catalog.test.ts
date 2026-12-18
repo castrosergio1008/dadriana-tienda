@@ -219,8 +219,21 @@ describe('parseProductPatchPayload', () => {
   it('validates only present fields and allows a partial update', () => {
     expect(parseProductPatchPayload({ priceLabel: '$ 1.000' })).toEqual({
       priceLabel: '$ 1.000',
+      priceCents: 100_000n,
     });
     expect(parseProductPatchPayload({})).toEqual({});
+    // DD-CAT-V2 M4: an explicit `priceCents` is honoured only when no label is
+    // sent; the label always derives the structured price.
+    expect(parseProductPatchPayload({ priceCents: 2_000 })).toEqual({
+      priceCents: 2_000,
+    });
+    expect(
+      parseProductPatchPayload({ priceLabel: '$ 45.000', priceCents: 1 }),
+    ).toEqual({ priceLabel: '$ 45.000', priceCents: 4_500_000n });
+    expect(parseProductPatchPayload({ priceLabel: 'Precio en tienda' })).toEqual({
+      priceLabel: 'Precio en tienda',
+      priceCents: null,
+    });
     const bad = parseProductPatchPayload({ available: 'no' });
     expect(bad).toBeInstanceOf(ProductContentError);
     const badSlug = parseProductPatchPayload({ slug: '' });
@@ -261,6 +274,7 @@ describe('parseProductPatchPayload', () => {
       usageTypes: ['NIGHTLY'],
       ingredients: 'Ingr',
       priceLabel: '$ 1.000',
+      priceCents: 100_000n,
       available: false,
       published: true,
       seoTitle: 'Título',
@@ -445,8 +459,19 @@ describe('published catalog read', () => {
         slug: true,
         name: true,
         brand: true,
+        brandRef: { select: { name: true } },
         available: true,
         priceLabel: true,
+        priceCents: true,
+        shortDescription: true,
+        benefits: true,
+        size: true,
+        skinTypes: true,
+        ratingAverage: true,
+        ratingCount: true,
+        compareAtPrice: true,
+        stockCount: true,
+        publishedAt: true,
       },
     });
     expect(catalog.get('a')).toEqual({
@@ -463,36 +488,34 @@ describe('published catalog read', () => {
 
 describe('gallery read', () => {
   it('groups assignments by product slug in one query', async () => {
-    const findMany = vi.fn().mockResolvedValue([
+    const queryRaw = vi.fn().mockResolvedValue([
       {
         mediaId: '223e4567-e89b-12d3-a456-426614174000',
         position: 2,
         alt: null,
         refKey: 'a',
-        media: {
-          url: 'https://pub-example.r2.dev/x.jpg',
-          mimeType: 'image/jpeg',
-          width: 1,
-          height: 1,
-          bytes: 1,
-        },
+        productId: null,
+        url: 'https://pub-example.r2.dev/x.jpg',
+        mimeType: 'image/jpeg',
+        width: 1,
+        height: 1,
+        bytes: 1,
       },
       {
         mediaId: '323e4567-e89b-12d3-a456-426614174000',
         position: 1,
         alt: 'Primera',
         refKey: 'a',
-        media: {
-          url: 'https://pub-example.r2.dev/y.jpg',
-          mimeType: 'image/png',
-          width: 2,
-          height: 2,
-          bytes: 2,
-        },
+        productId: null,
+        url: 'https://pub-example.r2.dev/y.jpg',
+        mimeType: 'image/png',
+        width: 2,
+        height: 2,
+        bytes: 2,
       },
     ]);
     const grouped = await loadProductGalleries(
-      { mediaAssignment: { findMany } } as unknown as GalleryReader,
+      { $queryRaw: queryRaw } as unknown as GalleryReader,
       ['a', 'b'],
     );
     expect(grouped.get('a')).toHaveLength(2);
@@ -500,14 +523,42 @@ describe('gallery read', () => {
     expect(grouped.get('b')).toBeUndefined();
   });
 
-  it('skips the query when there are no slugs', async () => {
-    const findMany = vi.fn();
+  it('resolves rows anchored by productId when refKey is null', async () => {
+    const productId = '523e4567-e89b-12d3-a456-426614174000';
+    const queryRaw = vi.fn().mockResolvedValue([
+      {
+        mediaId: '223e4567-e89b-12d3-a456-426614174000',
+        position: 1,
+        alt: null,
+        refKey: null,
+        productId,
+        url: 'https://pub-example.r2.dev/x.jpg',
+        mimeType: 'image/jpeg',
+        width: 1,
+        height: 1,
+        bytes: 1,
+      },
+    ]);
+    const productFindMany = vi.fn().mockResolvedValue([{ id: productId, slug: 'a' }]);
     const grouped = await loadProductGalleries(
-      { mediaAssignment: { findMany } } as unknown as GalleryReader,
+      { $queryRaw: queryRaw, product: { findMany: productFindMany } } as unknown as GalleryReader,
+      ['a'],
+    );
+    expect(grouped.get('a')).toHaveLength(1);
+    expect(grouped.get('a')?.[0]?.mediaId).toBe(
+      '223e4567-e89b-12d3-a456-426614174000',
+    );
+    expect(productFindMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips the query when there are no slugs', async () => {
+    const queryRaw = vi.fn();
+    const grouped = await loadProductGalleries(
+      { $queryRaw: queryRaw } as unknown as GalleryReader,
       [],
     );
     expect(grouped.size).toBe(0);
-    expect(findMany).not.toHaveBeenCalled();
+    expect(queryRaw).not.toHaveBeenCalled();
   });
 });
 
@@ -553,6 +604,7 @@ describe('resolveSelections', () => {
         brand: "D'Adriana",
         image: '/images/crema.jpg',
         availability: 'out_of_stock',
+        badge: 'out_of_stock',
       },
     ]);
     expect(resolved.masReferenciados).toEqual([]);
@@ -628,6 +680,7 @@ describe('resolveSelections', () => {
       image: 'https://cdn.example/1.jpg',
       availability: 'out_of_stock',
       priceLabel: '$ 45.000',
+      badge: 'out_of_stock',
     });
   });
 

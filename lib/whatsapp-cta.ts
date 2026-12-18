@@ -9,12 +9,17 @@ export type WhatsappCta = {
   message: string;
 };
 
+import { formatPriceCents } from './price-format';
+
 export type WhatsappCtaInput = {
   /** Already validated `^57\d{10}$`; `null` hides the button. */
   whatsappNumber: string | null;
   name: string;
   brand: string | null;
   priceLabel: string | null;
+  /** DD-CAT-V2 M4: structured price wins over the legacy label. */
+  priceCents?: bigint | number | null;
+  currency?: string;
   available: boolean;
 };
 
@@ -41,7 +46,10 @@ function buildMessage(
   includePrice: boolean,
 ): string {
   const brand = input.brand?.trim() ?? '';
-  const price = input.priceLabel?.trim() ?? '';
+  const price =
+    input.priceCents !== null && input.priceCents !== undefined
+      ? formatPriceCents(input.priceCents, input.currency ?? 'COP')
+      : (input.priceLabel?.trim() ?? '');
   const product = brand.length > 0 ? `${name} de ${brand}` : name;
 
   if (!input.available) {

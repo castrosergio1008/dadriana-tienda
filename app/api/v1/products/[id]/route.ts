@@ -10,9 +10,11 @@ import {
 import { getClientIp, hashIp, readUserAgent } from '@/lib/admin-auth';
 import {
   loadProductGalleries,
+  normalizeBrandSlug,
   parseProductPatchPayload,
   productApiError,
   ProductContentError,
+  syncLegacyFacetArrays,
   toProductDto,
   type ProductRow,
 } from '@/lib/product-catalog';
@@ -41,6 +43,8 @@ type AuditProduct = Pick<
   | 'slug'
   | 'name'
   | 'brand'
+  | 'brandId'
+  | 'brandName'
   | 'shortDescription'
   | 'description'
   | 'instructions'
@@ -51,36 +55,89 @@ type AuditProduct = Pick<
   | 'usageTypes'
   | 'ingredients'
   | 'priceLabel'
+  | 'priceCents'
+  | 'currency'
+  | 'taxRateBp'
+  | 'publishedAt'
   | 'available'
   | 'published'
   | 'seoTitle'
   | 'seoDescription'
 >;
 
-function auditSnapshot(row: AuditProduct): AuditProduct {
-  return { ...row };
+function auditSnapshot(row: AuditProduct): Record<string, unknown> {
+  const snapshot: Record<string, unknown> = { ...row };
+  // The relation payload is not part of the audit state.
+  delete snapshot.brandRef;
+  snapshot.priceCents = row.priceCents == null ? null : row.priceCents.toString();
+  snapshot.publishedAt = row.publishedAt ? row.publishedAt.toISOString() : null;
+  return snapshot;
 }
 
-function isLive(row: ProductModel | null): row is ProductModel {
+type LiveProductRow = ProductModel & {
+  brandRef: { id: string; name: string } | null;
+};
+
+function isLive(row: LiveProductRow | null): row is LiveProductRow {
   return row !== null && row.deletedAt === null;
 }
 
-async function findLiveProduct(prisma: PrismaClient, id: string) {
-  return prisma.product.findUnique({ where: { id } });
+async function findLiveProduct(prisma: PrismaClient, id: string): Promise<LiveProductRow | null> {
+  return prisma.product.findUnique({
+    where: { id },
+    include: { brandRef: { select: { id: true, name: true } } },
+  });
 }
 
 async function toLiveProductDto(
   prisma: PrismaClient,
-  row: ProductModel,
+  row: LiveProductRow,
 ): Promise<ReturnType<typeof toProductDto>> {
   const galleries = await loadProductGalleries(prisma, [row.slug]);
-  return toProductDto({ ...row, gallery: galleries.get(row.slug) ?? [] });
+  return toProductDto({
+    ...row,
+    brandName: row.brandRef?.name ?? row.brand,
+    gallery: galleries.get(row.slug) ?? [],
+  });
 }
 
 function requireProductId(id: string): void {
   if (!isMediaUuid(id)) {
     throw new ApiError(422, 'INVALID_PRODUCT', 'The product id must be a UUID.');
   }
+}
+
+/** DD-CAT-V2 M1: reuse the live brand with the proposed slug or create it. */
+async function resolveBrand(
+  tx: Prisma.TransactionClient,
+  payload: { brandId?: string | null; brand?: string },
+): Promise<{ id: string; name: string }> {
+  if (payload.brandId !== undefined && payload.brandId !== null) {
+    const brand = await tx.brand.findFirst({
+      where: { id: payload.brandId, deletedAt: null },
+      select: { id: true, name: true },
+    });
+    if (brand === null) {
+      throw new ApiError(404, 'BRAND_NOT_FOUND', 'The brand was not found.');
+    }
+    return brand;
+  }
+  const name = payload.brand?.trim() ?? '';
+  if (name.length === 0) {
+    const reserved = await tx.brand.findFirst({
+      where: { slug: 'sin-marca', deletedAt: null },
+      select: { id: true, name: true },
+    });
+    if (reserved !== null) return reserved;
+    return tx.brand.create({ data: { slug: 'sin-marca', name: 'Sin marca' } });
+  }
+  const slug = normalizeBrandSlug(name);
+  const existing = await tx.brand.findFirst({
+    where: { slug, deletedAt: null },
+    select: { id: true, name: true },
+  });
+  if (existing !== null) return existing;
+  return tx.brand.create({ data: { slug, name } });
 }
 
 /** GET /api/v1/products/[id] */
@@ -156,7 +213,6 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
 
     const updateData: Prisma.ProductUpdateInput = {};
     if (payload.name !== undefined) updateData.name = payload.name;
-    if (payload.brand !== undefined) updateData.brand = payload.brand;
     if (payload.shortDescription !== undefined) {
       updateData.shortDescription = payload.shortDescription;
     }
@@ -169,6 +225,9 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
     if (payload.usageTypes !== undefined) updateData.usageTypes = payload.usageTypes;
     if (payload.ingredients !== undefined) updateData.ingredients = payload.ingredients;
     if (payload.priceLabel !== undefined) updateData.priceLabel = payload.priceLabel;
+    if (payload.priceCents !== undefined) updateData.priceCents = payload.priceCents;
+    if (payload.currency !== undefined) updateData.currency = payload.currency ?? 'COP';
+    if (payload.taxRateBp !== undefined) updateData.taxRateBp = payload.taxRateBp ?? 1900;
     if (payload.available !== undefined) updateData.available = payload.available;
     if (payload.published !== undefined) updateData.published = payload.published;
     if (payload.seoTitle !== undefined) updateData.seoTitle = payload.seoTitle;
@@ -176,6 +235,10 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       updateData.seoDescription = payload.seoDescription;
     }
     if (slugChanged) updateData.slug = payload.slug;
+    // DD-CAT-V2 M4: publishedAt is server-managed and never cleared.
+    if (payload.published === true && existing.published === false) {
+      updateData.publishedAt = new Date();
+    }
 
     const action =
       payload.published !== undefined && payload.published !== existing.published
@@ -191,6 +254,76 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
 
     try {
       await runtime.prisma.$transaction(async (tx) => {
+        if (payload.brandId !== undefined || payload.brand !== undefined) {
+          const brand = await resolveBrand(tx, payload);
+          updateData.brand = brand.name;
+          updateData.brandRef = { connect: { id: brand.id } };
+        }
+        const categoryIds = payload.categoryIds;
+        if (categoryIds !== undefined) {
+          if (categoryIds.length > 0) {
+            const found = await tx.category.findMany({
+              where: { id: { in: categoryIds }, deletedAt: null },
+              select: { id: true },
+            });
+            if (found.length !== new Set(categoryIds).size) {
+              throw new ApiError(
+                404,
+                'CATEGORY_NOT_FOUND',
+                'One or more categories were not found.',
+              );
+            }
+          }
+          await tx.productCategory.deleteMany({ where: { productId: id } });
+          if (categoryIds.length > 0) {
+            await tx.productCategory.createMany({
+              data: categoryIds.map((categoryId, index) => ({
+                productId: id,
+                categoryId,
+                isPrimary: index === 0,
+                position: index,
+              })),
+              skipDuplicates: true,
+            });
+          }
+        }
+        const attributeValueIds = payload.attributeValueIds;
+        if (attributeValueIds !== undefined) {
+          let values: Array<{ id: string; attributeId: string }> = [];
+          if (attributeValueIds.length > 0) {
+            values = await tx.attributeValue.findMany({
+              where: { id: { in: attributeValueIds } },
+              select: { id: true, attributeId: true },
+            });
+            if (values.length !== new Set(attributeValueIds).size) {
+              throw new ApiError(
+                404,
+                'ATTRIBUTE_NOT_FOUND',
+                'One or more attribute values were not found.',
+              );
+            }
+          }
+          await tx.productAttributeValue.deleteMany({ where: { productId: id } });
+          for (const value of values) {
+            await tx.productAttributeValue.create({
+              data: {
+                productId: id,
+                attributeId: value.attributeId,
+                attributeValueId: value.id,
+              },
+            });
+          }
+        } else if (payload.skinTypes !== undefined || payload.usageTypes !== undefined) {
+          // No explicit facet ids: derive them from the legacy arrays.
+          await syncLegacyFacetArrays(
+            tx,
+            id,
+            payload.skinTypes ?? existing.skinTypes,
+            payload.usageTypes ?? existing.usageTypes,
+            { replace: true },
+          );
+        }
+
         const updated = await tx.product.update({ where: { id }, data: updateData });
         if (slugChanged) {
           await tx.mediaAssignment.updateMany({
@@ -198,12 +331,59 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
             data: { refKey: updated.slug },
           });
         }
+
+        // DD-CAT-V2 M5: keep the default variant in sync.
+        if (
+          payload.presentation !== undefined ||
+          payload.size !== undefined ||
+          payload.priceCents !== undefined
+        ) {
+          // DD-CAT-V2 M5: `presentation` wins; during the window `size` feeds it.
+          const presentation =
+            payload.presentation !== undefined
+              ? payload.presentation
+              : (payload.size !== undefined ? payload.size : existing.size);
+          const priceCents =
+            payload.priceCents !== undefined ? payload.priceCents : existing.priceCents;
+          const defaultVariant = await tx.productVariant.findFirst({
+            where: { productId: id, isDefault: true, deletedAt: null },
+            select: { id: true },
+          });
+          if (defaultVariant === null) {
+            await tx.productVariant.create({
+              data: {
+                productId: id,
+                presentation: presentation ?? null,
+                priceCents: priceCents ?? null,
+                status: 'ACTIVE',
+                isDefault: true,
+                position: 0,
+              },
+            });
+          } else {
+            await tx.productVariant.update({
+              where: { id: defaultVariant.id },
+              data: {
+                ...(presentation === undefined ? {} : { presentation }),
+                ...(priceCents === undefined ? {} : { priceCents }),
+              },
+            });
+          }
+        }
+
+        const refreshedInTx = await tx.product.findUnique({
+          where: { id },
+          include: { brandRef: { select: { id: true, name: true } } },
+        });
         await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
           action,
           entityType: 'product',
-          entityId: updated.slug,
+          entityId: updated.id,
           before,
-          after: auditSnapshot(updated),
+          after: auditSnapshot({
+            ...(refreshedInTx ?? updated),
+            brandName: refreshedInTx?.brandRef?.name ?? updated.brand,
+          }),
           userAgent,
           ipHash,
         });
@@ -278,7 +458,7 @@ export async function DELETE(request: Request, context: RouteContext): Promise<R
       await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
         action: 'product.delete',
         entityType: 'product',
-        entityId: existing.slug,
+        entityId: existing.id,
         before,
         after: { id: existing.id, slug: existing.slug },
         userAgent,

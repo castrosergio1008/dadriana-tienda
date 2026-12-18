@@ -9,6 +9,8 @@ export type MediaAssignmentDto = {
   position: number;
   refKey: string | null;
   alt: string | null;
+  /** DD-CAT-V2 M6: product gallery anchor; null for Home. */
+  productId?: string | null;
 };
 
 export type MediaItem = {
@@ -84,11 +86,49 @@ export const USAGE_TYPE_VALUES: readonly UsageTypeValue[] = [
   'AS_NEEDED',
 ];
 
+/** DD-CAT-V2 M3: one resolved facet value of a product. */
+export type ProductAttributeValueDto = {
+  attributeCode: string;
+  valueCode: string;
+  label: string;
+};
+
+/**
+ * DD-CAT-V2 M5: public variant projection. The allowlist is deliberate:
+ * `sku`, `barcode`, `costCents`, `deletedAt` and `createdAt` never leave the
+ * server.
+ */
+export type PublicVariantDto = {
+  id: string;
+  presentation: string | null;
+  priceCents: string | null;
+  compareAtPriceCents: string | null;
+  isDefault: boolean;
+  status: string;
+};
+
+/** Admin-only variant projection; still never exposes `storageKey`. */
+export type AdminVariantDto = {
+  id: string;
+  presentation: string | null;
+  sku: string | null;
+  barcode: string | null;
+  priceCents: string | null;
+  compareAtPriceCents: string | null;
+  costCents: string | null;
+  status: string;
+  isDefault: boolean;
+  position: number;
+};
+
 export type ProductDto = {
   id: string;
   slug: string;
   name: string;
+  /** DD-CAT-V2 M1: resolved brand name (legacy free-text stays for the window). */
   brand: string;
+  brandId?: string | null;
+  brandName?: string;
   shortDescription: string | null;
   description: string | null;
   /** Replaces `howToUse` (DD-CAT-02 expand/contract). */
@@ -101,6 +141,17 @@ export type ProductDto = {
   usageTypes: UsageTypeValue[];
   ingredients: string | null;
   priceLabel: string | null;
+  /** DD-CAT-V2 M4: structured price; `null` means "not parsed yet". */
+  priceCents?: string | null;
+  currency?: string;
+  taxRateBp?: number;
+  publishedAt?: string | null;
+  /** DD-CAT-V2 M2: category ids attached to the product. */
+  categoryIds?: string[];
+  /** DD-CAT-V2 M3: resolved facets. */
+  attributeValues?: ProductAttributeValueDto[];
+  /** DD-CAT-V2 M5: public variant projection. */
+  variants?: PublicVariantDto[];
   available: boolean;
   published: boolean;
   seoTitle: string | null;
@@ -178,6 +229,13 @@ export const ADMIN_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   SLUG_IMMUTABLE: 'El slug de un producto publicado no puede cambiar.',
   PRODUCT_NOT_FOUND: 'No se encontró el producto solicitado.',
   PRODUCT_PUBLISHED: 'Solo se puede eliminar un producto en borrador.',
+  BRAND_NOT_FOUND: 'No se encontró la marca indicada.',
+  CATEGORY_NOT_FOUND: 'No se encontró la categoría indicada.',
+  ATTRIBUTE_NOT_FOUND: 'No se encontró el valor de atributo indicado.',
+  VARIANT_NOT_FOUND: 'No se encontró la variante indicada.',
+  PRICE_INVALID: 'El precio es inválido.',
+  BRAND_IN_USE: 'La marca está en uso y no se puede eliminar.',
+  CATEGORY_IN_USE: 'La categoría está en uso y no se puede eliminar.',
   INVALID_GALLERY: 'La galería no es válida.',
   INVALID_REVIEW: 'Los datos de la opinión no son válidos.',
   REVIEW_TOO_LARGE: 'La opinión es demasiado larga.',

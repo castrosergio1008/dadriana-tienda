@@ -30,6 +30,15 @@ export type ProductFormState = {
   published: boolean;
   seoTitle: string;
   seoDescription: string;
+  /** DD-CAT-V2: optional v2 fields; absent keeps the legacy form behaviour. */
+  brandId?: string | null;
+  brandName?: string;
+  priceCents?: string;
+  currency?: string;
+  taxRateBp?: number;
+  categoryIds?: string[];
+  attributeValueIds?: string[];
+  presentation?: string;
 };
 
 /** PATCH body: `null` means "clear the field", matching the API contract. */
@@ -51,6 +60,14 @@ export type ProductPatchBody = {
   published: boolean;
   seoTitle: string | null;
   seoDescription: string | null;
+  /** DD-CAT-V2: v2 fields; omitted when the legacy form does not manage them. */
+  brandId?: string | null;
+  priceCents?: string | null;
+  currency?: string;
+  taxRateBp?: number;
+  categoryIds?: string[];
+  attributeValueIds?: string[];
+  presentation?: string | null;
 };
 
 export type GalleryPayload = {
@@ -63,6 +80,7 @@ export type GalleryPayload = {
 // long text 20000, SEO title 200, SEO description 400).
 const NAME_MAX_LENGTH = 200;
 const BRAND_MAX_LENGTH = 120;
+const PRICE_LABEL_MAX_LENGTH = 60;
 const LONG_TEXT_MAX_LENGTH = 20000;
 const SEO_TITLE_MAX_LENGTH = 200;
 const SEO_DESCRIPTION_MAX_LENGTH = 400;
@@ -87,6 +105,18 @@ export function productFormStateFromDto(product: ProductDto): ProductFormState {
     published: product.published,
     seoTitle: product.seoTitle ?? '',
     seoDescription: product.seoDescription ?? '',
+    brandId: product.brandId ?? null,
+    brandName: product.brandName ?? product.brand,
+    priceCents: product.priceCents ?? '',
+    currency: product.currency ?? 'COP',
+    taxRateBp: product.taxRateBp ?? 1900,
+    categoryIds: [...(product.categoryIds ?? [])],
+    // Facets are edited through the legacy `skinTypes`/`usageTypes` selectors;
+    // `attributeValueIds` stays undefined so `buildProductPatchBody` never
+    // sends it and a save cannot wipe the stored `product_attribute_values`.
+    // `presentation` is derived from `size` on the server; the form has no
+    // dedicated control, so it stays empty and is never sent.
+    presentation: '',
   };
 }
 
@@ -122,6 +152,22 @@ export function buildProductPatchBody(
     seoDescription: toNull(state.seoDescription),
   };
   if (options.includeSlug) body.slug = state.slug.trim();
+  // DD-CAT-V2 M1: the brand is resolved/created from the text input. The
+  // stored `brandId` is intentionally NOT sent: the server gives `brandId`
+  // precedence over `brand`, so sending it would silently ignore an edited
+  // brand name.
+  // DD-CAT-V2 M4: `priceCents` is read-only in the UI and derived from
+  // `priceLabel` on the server; the form never sends a manual value.
+  if (state.currency !== undefined) body.currency = state.currency;
+  if (state.taxRateBp !== undefined) body.taxRateBp = state.taxRateBp;
+  if (state.categoryIds !== undefined) body.categoryIds = [...state.categoryIds];
+  // Facets stay untouched unless the form explicitly manages them, so a save
+  // can never wipe the stored `product_attribute_values`.
+  if (state.attributeValueIds !== undefined) {
+    body.attributeValueIds = [...state.attributeValueIds];
+  }
+  // DD-CAT-V2 M5: `size` feeds the default variant; `presentation` has no
+  // form control, so it is intentionally omitted instead of sent as null.
   return body;
 }
 
@@ -135,6 +181,9 @@ export function validateProductForm(state: ProductFormState): string | null {
   }
   if (state.brand.trim().length > BRAND_MAX_LENGTH) {
     return `La marca debe tener ${BRAND_MAX_LENGTH} caracteres o menos.`;
+  }
+  if (state.priceLabel.trim().length > PRICE_LABEL_MAX_LENGTH) {
+    return `El precio debe tener ${PRICE_LABEL_MAX_LENGTH} caracteres o menos.`;
   }
   if (state.description.trim().length > LONG_TEXT_MAX_LENGTH) {
     return 'La descripción es demasiado larga.';

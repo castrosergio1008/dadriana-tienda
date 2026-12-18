@@ -74,8 +74,11 @@ model MediaAssignment {
   alt       String?    @db.VarChar(255) // overrides Media.alt
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
+  // DD-CAT-V2 M6: product gallery anchor; `refKey` stays for Home until M8.
+  productId String?    @db.Uuid
 
-  media Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  media  Media   @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
   // DD-CAT-01: uniqueness depends on refKey so every PRODUCT_GALLERY can have
   // its own positions 1..N (`refKey` is the product slug). The previous global
@@ -86,6 +89,7 @@ model MediaAssignment {
   // omitted (Rev N6).
   @@unique([mediaId, scope, slot])
   @@index([slot, position])
+  @@index([productId], map: "media_assignments_productId_idx")
   @@map("media_assignments")
 }
 
@@ -114,6 +118,179 @@ enum ReviewStatus {
   REJECTED
 }
 
+/// DD-CAT-V2 section 4.4 M3: kind of attribute. `SELECT` values are backed by
+/// `attribute_values`; `TEXT` and `BOOLEAN` are free-form.
+enum AttributeType {
+  SELECT
+  TEXT
+  BOOLEAN
+}
+
+/// DD-CAT-V2 section 4.4 M5: variant availability state.
+enum VariantStatus {
+  ACTIVE
+  OUT_OF_STOCK
+  DISCONTINUED
+}
+
+/// DD-CAT-V2 section 4.4 M1: brand entity. The free-text `products.brand`
+/// column is still the write source during the expand window; `brandId`
+/// becomes the source of truth once M8 contracts the catalog.
+///
+/// `slug` has NO `@unique`: its uniqueness is a PARTIAL unique index in SQL
+/// (`brands_slug_key WHERE deleted_at IS NULL`) so a logically deleted brand
+/// frees its slug for reuse (D-V2-12), exactly like `Product.slug`.
+model Brand {
+  id        String   @id @default(uuid()) @db.Uuid
+  slug      String   @db.VarChar(120)
+  name      String   @db.VarChar(120)
+  isActive  Boolean  @default(true) @map("is_active")
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  products Product[]
+
+  @@index([isActive, position], map: "brands_is_active_position_idx")
+  @@map("brands")
+}
+
+/// DD-CAT-V2 section 4.4 M2: category tree (max depth 5). `slug` has NO
+/// `@unique`: uniqueness is a PARTIAL index in SQL (`WHERE deleted_at IS NULL`)
+/// so a logically deleted category frees its slug (D-V2-12).
+model Category {
+  id       String  @id @default(uuid()) @db.Uuid
+  parentId String? @db.Uuid
+  slug     String  @db.VarChar(140)
+  name     String  @db.VarChar(140)
+  path     String  @db.VarChar(400)
+  depth    Int     @default(0)
+  isActive Boolean @default(true) @map("is_active")
+  position Int     @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  parent   Category? @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  children Category[] @relation("CategoryHierarchy")
+
+  productCategories ProductCategory[]
+
+  @@index([parentId, position], map: "categories_parentId_position_idx")
+  @@index([path], map: "categories_path_idx")
+  @@map("categories")
+}
+
+/// DD-CAT-V2 section 4.4 M2: product <-> category join. The partial unique
+/// index `product_categories_primary_key` (`WHERE is_primary`) is SQL-only.
+model ProductCategory {
+  productId  String  @db.Uuid
+  categoryId String  @db.Uuid
+  isPrimary  Boolean @default(false) @map("is_primary")
+  position   Int     @default(0)
+
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([productId, categoryId])
+  @@index([categoryId, position], map: "product_categories_categoryId_position_idx")
+  @@map("product_categories")
+}
+
+/// DD-CAT-V2 section 4.4 M3: attribute definition (e.g. skin_type).
+model Attribute {
+  id            String        @id @default(uuid()) @db.Uuid
+  code          String        @unique @db.VarChar(60)
+  name          String        @db.VarChar(120)
+  type          AttributeType @default(SELECT)
+  isFilterable  Boolean       @default(false) @map("is_filterable")
+  isVariantAxis Boolean       @default(false) @map("is_variant_axis")
+  position      Int           @default(0)
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  values        AttributeValue[]
+  productValues ProductAttributeValue[]
+  variantValues VariantAttributeValue[]
+
+  @@map("attributes")
+}
+
+/// DD-CAT-V2 section 4.4 M3: one selectable value of an attribute.
+model AttributeValue {
+  id          String  @id @default(uuid()) @db.Uuid
+  attributeId String  @db.Uuid
+  code        String  @db.VarChar(60)
+  label       String  @db.VarChar(120)
+  hexColor    String? @db.VarChar(7) @map("hex_color")
+  position    Int     @default(0)
+
+  attribute     Attribute                @relation(fields: [attributeId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  productValues ProductAttributeValue[]
+  variantValues VariantAttributeValue[]
+
+  @@unique([attributeId, code], map: "attribute_values_attributeId_code_key")
+  @@map("attribute_values")
+}
+
+/// DD-CAT-V2 section 4.4 M3: product <-> attribute value. `attributeId` and
+/// `attributeValueId` are RESTRICT so a value in use is never deleted.
+model ProductAttributeValue {
+  productId        String @db.Uuid
+  attributeId      String @db.Uuid
+  attributeValueId String @db.Uuid
+
+  product        Product        @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  attribute      Attribute      @relation(fields: [attributeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  attributeValue AttributeValue @relation(fields: [attributeValueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@id([productId, attributeId, attributeValueId])
+  @@index([attributeId, attributeValueId], map: "product_attribute_values_attribute_idx")
+  @@map("product_attribute_values")
+}
+
+/// DD-CAT-V2 section 4.4 M5: product variant. `sku` and `barcode` have NO
+/// `@unique` (partial indexes in SQL, deleted rows free them); one live default
+/// per product is enforced by `product_variants_default_key` in SQL.
+model ProductVariant {
+  id                  String        @id @default(uuid()) @db.Uuid
+  productId           String        @db.Uuid
+  sku                 String?       @db.VarChar(60)
+  barcode             String?       @db.VarChar(60)
+  presentation        String?       @db.VarChar(60)
+  priceCents          BigInt?
+  compareAtPriceCents BigInt?
+  costCents           BigInt?
+  status              VariantStatus @default(ACTIVE)
+  isDefault           Boolean       @default(false) @map("is_default")
+  position            Int           @default(0)
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+  deletedAt           DateTime?     @map("deleted_at")
+
+  product                Product                @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  variantAttributeValues VariantAttributeValue[]
+
+  @@index([productId, position], map: "product_variants_productId_position_idx")
+  @@map("product_variants")
+}
+
+/// DD-CAT-V2 section 4.4 M5: variant <-> attribute value. One value per
+/// attribute (composite id); attribute/value are RESTRICT.
+model VariantAttributeValue {
+  variantId        String @db.Uuid
+  attributeId      String @db.Uuid
+  attributeValueId String @db.Uuid
+
+  variant         ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  attribute       Attribute      @relation(fields: [attributeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  attributeValue  AttributeValue @relation(fields: [attributeValueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@id([variantId, attributeId])
+  @@map("variant_attribute_values")
+}
+
 /// DD-CAT-01 section 4.2.1: administrable product catalog. `brand` and
 /// `priceLabel` are text in F1; structured prices, variants and inventory are
 /// explicitly out of scope.
@@ -122,6 +299,10 @@ enum ReviewStatus {
 /// `howToUse` is retained until migration B (expand/contract): the domain reads
 /// and writes `instructions` only, and migration B drops the old column 24 h
 /// after the new code is live.
+///
+/// DD-CAT-V2 M1 adds the nullable `brandId` FK. The relation field is named
+/// `brandRef` because the legacy free-text `brand` column keeps its name until
+/// M8 removes it.
 model Product {
   id               String    @id @default(uuid()) @db.Uuid
   slug             String    @unique @db.VarChar(180)
@@ -140,6 +321,12 @@ model Product {
   usageTypes       UsageType[] @default([])
   ingredients      String?   @db.Text
   priceLabel       String?   @db.VarChar(60)
+  // DD-CAT-V2 M4: structured price. Nullable until M8; the PDP falls back to
+  // `priceLabel` when it is null.
+  priceCents       BigInt?
+  currency         String    @default("COP") @db.Char(3)
+  taxRateBp        Int       @default(1900)
+  publishedAt      DateTime?
   available        Boolean   @default(true)
   published        Boolean   @default(false)
   seoTitle         String?   @db.VarChar(200)
@@ -148,10 +335,32 @@ model Product {
   updatedAt        DateTime  @updatedAt
   // Logical delete (DD-CAT-Q6): list/detail filter this column to null.
   deletedAt        DateTime?
+  // DD-CAT-V2 M1: FK to `brands`; nullable until M8, RESTRICT on delete so a
+  // brand in use can never be removed by a cascade.
+  brandId          String?   @db.Uuid
+  brandRef         Brand?    @relation(fields: [brandId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  // DD-CAT-03 section 4: enriched card aggregates. Maintained by the review
+  // moderation flow (`lib/reviews.ts`) and the seed; the admin never edits them.
+  ratingAverage    Float?
+  ratingCount      Int       @default(0)
+  compareAtPrice   String?   @db.VarChar(60)
+  stockCount       Int?
+
+  // DD-CAT-V2 M2/M3: join rows. The legacy `skinTypes` / `usageTypes` arrays
+  // stay until M8; `attributeValues` is the new source of truth.
+  categories      ProductCategory[]
+  attributeValues ProductAttributeValue[]
+  // DD-CAT-V2 M5: one default variant per live product.
+  variants        ProductVariant[]
+  // DD-CAT-V2 M6: product gallery assignments (Home slots keep `refKey`).
+  mediaAssignments MediaAssignment[]
 
   reviews Review[]
 
   @@index([published, available])
+  @@index([brandId])
+  // DD-CAT-V2 M4: publication feed order.
+  @@index([published, publishedAt(sort: Desc)], map: "products_published_publishedAt_idx")
   @@index([skinTypes], type: Gin, map: "products_skinTypes_gin")
   @@index([usageTypes], type: Gin, map: "products_usageTypes_gin")
   @@map("products")

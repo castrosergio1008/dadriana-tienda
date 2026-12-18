@@ -270,6 +270,13 @@ describe('unique violation detection', () => {
         meta: { target: 'media_assignments_scope_slot_refKey_position_key' },
       }),
     ).toBe(true);
+    // DD-CAT-V2 M6: the FK-based gallery uniqueness.
+    expect(
+      isSlotUniqueViolation({
+        code: 'P2002',
+        meta: { target: 'media_assignments_scope_slot_productId_position_key' },
+      }),
+    ).toBe(true);
     expect(
       isSlotUniqueViolation({
         code: 'P2002',

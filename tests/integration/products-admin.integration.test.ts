@@ -172,7 +172,8 @@ describe('product CRUD API', () => {
     const audit = await prisma.adminAudit.findFirst({ where: { action: 'product.create' } });
     expect(audit).not.toBeNull();
     expect(audit?.entityType).toBe('product');
-    expect(audit?.entityId).toBe('crema-facial');
+    // DD-CAT-V2 M1/M4: product audit rows are keyed by UUID.
+    expect(audit?.entityId).toBe(payload.data.id);
   });
 
   it('rejects an invalid payload and a conflicting slug', async () => {
@@ -363,7 +364,7 @@ describe('product gallery API', () => {
       where: { action: 'product.gallery.save' },
     });
     expect(audit).not.toBeNull();
-    expect(audit?.entityId).toBe('crema');
+    expect(audit?.entityId).toBe(created.payload.ok ? created.payload.data.id : null);
   });
 
   it('allows every product to have its own position 1', async () => {

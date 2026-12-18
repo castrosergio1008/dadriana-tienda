@@ -6,17 +6,24 @@
 
 import 'server-only';
 
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 
 import type {
   GalleryItemDto,
+  ProductAttributeValueDto,
   ProductDto,
+  PublicVariantDto,
   SkinTypeValue,
   UsageTypeValue,
 } from './admin-api';
 import { SKIN_TYPE_VALUES, USAGE_TYPE_VALUES } from './admin-api';
+import { parsePriceLabelToCents, resolveDisplayPrice } from './price-format';
+
+export type { ProductAttributeValueDto, PublicVariantDto };
+export { formatPriceCents, parsePriceLabelToCents, resolveDisplayPrice } from './price-format';
 import { ApiError, safeErrorType } from './admin-errors';
 import { isMediaUuid } from './media-content';
+import { SKIN_TYPE_LABELS } from './product-labels';
 import {
   buildReviewSummaryFromCounts,
   toPublicReviewDto,
@@ -51,7 +58,8 @@ export type ProductContentErrorCode =
   | 'INVALID_PRODUCT'
   | 'INVALID_SLUG'
   | 'INVALID_GALLERY'
-  | 'INVALID_MEDIA_ID';
+  | 'INVALID_MEDIA_ID'
+  | 'PRICE_INVALID';
 
 export class ProductContentError extends Error {
   readonly status: number;
@@ -77,7 +85,9 @@ export class ProductContentError extends Error {
 export type ProductPayload = {
   slug?: string;
   name: string;
-  brand: string;
+  /** Legacy free-text brand. Required only when `brandId` is absent. */
+  brand?: string;
+  brandId?: string | null;
   shortDescription: string | null;
   description: string | null;
   instructions: string | null;
@@ -88,6 +98,15 @@ export type ProductPayload = {
   usageTypes: UsageTypeValue[];
   ingredients: string | null;
   priceLabel: string | null;
+  /** DD-CAT-V2 M4: structured price (minor units). */
+  priceCents?: bigint | number | null;
+  currency?: string;
+  taxRateBp?: number;
+  /** DD-CAT-V2 M2/M3. */
+  categoryIds?: string[];
+  attributeValueIds?: string[];
+  /** DD-CAT-V2 M5: default variant presentation. */
+  presentation?: string | null;
   available: boolean;
   published: boolean;
   seoTitle: string | null;
@@ -102,9 +121,18 @@ export type GalleryPayloadItem = { mediaId: string; alt: string | null };
 
 export type GalleryPayload = { items: GalleryPayloadItem[] };
 
+/** DD-CAT-03 section 5: exactly one badge per card, `null` when none applies. */
+export type ProductCardBadge = 'new' | 'sale' | 'low_stock' | 'out_of_stock';
+
 /**
  * Display card consumed by `ProductCard` (Home selections and the PDP
  * cross-sell). Optional fields are omitted, never invented.
+ *
+ * DD-CAT-03 section 3: `benefit`, `presentationLabel`, `ratingAverage`,
+ * `ratingCount`, `badge`, `publishedAt` and `compareAtPrice` extend the card
+ * with data that already exists in `products`. `ratingAverage` is only emitted
+ * when the rating is statistically meaningful (`ratingCount >= 3` and
+ * `ratingAverage >= 4`); `ratingCount` is emitted whenever it is positive.
  */
 export type ProductCardData = {
   slug: string;
@@ -113,24 +141,46 @@ export type ProductCardData = {
   image?: string;
   priceLabel?: string;
   availability: 'available' | 'out_of_stock';
+  /** First benefit or the short description; one line. */
+  benefit?: string;
+  /** `size · skin types`, using whatever exists. */
+  presentationLabel?: string;
+  ratingAverage?: number;
+  ratingCount?: number;
+  badge?: ProductCardBadge | null;
+  /** ISO timestamp used by the "Novedad" badge. */
+  publishedAt?: string;
+  /** Previous price, rendered struck through next to `priceLabel`. */
+  compareAtPrice?: string;
 };
 
 export type CatalogCard = {
   slug: string;
   name: string;
+  /** Legacy free-text brand, kept for the expand window. */
   brand: string;
+  /** DD-CAT-V2 M1: resolved brand name. */
+  brandName?: string;
   available: boolean;
   priceLabel: string | null;
+  priceCents?: bigint | null;
+  /** DD-CAT-03: enrichment fields; all optional so older callers still type. */
+  shortDescription?: string | null;
+  benefits?: readonly string[];
+  size?: string | null;
+  skinTypes?: readonly SkinTypeValue[];
+  ratingAverage?: number | null;
+  ratingCount?: number | null;
+  compareAtPrice?: string | null;
+  stockCount?: number | null;
+  publishedAt?: Date | string | null;
 };
 
-export type ResolvedSelection = {
-  slug: string;
-  name: string;
-  brand: string;
-  image?: string;
-  availability: 'available' | 'out_of_stock';
-  /** DD-CAT-02 S2: only present when `show_prices_in_home` is active. */
-  priceLabel?: string;
+export type ResolvedSelection = ProductCardData & {
+  /** DD-CAT-V2 M1: resolved brand name (optional for backward compatibility). */
+  brandName?: string;
+  /** DD-CAT-V2 M4: formatted display price for the Home card. */
+  price?: string;
 };
 
 export type ResolvedSelections = {
@@ -155,7 +205,11 @@ export type ProductRow = {
   id: string;
   slug: string;
   name: string;
+  /** Legacy free-text brand. */
   brand: string;
+  /** DD-CAT-V2 M1: FK + resolved name. Optional for callers that do not select them. */
+  brandId?: string | null;
+  brandName?: string;
   shortDescription: string | null;
   description: string | null;
   instructions: string | null;
@@ -166,6 +220,20 @@ export type ProductRow = {
   usageTypes: UsageTypeValue[];
   ingredients: string | null;
   priceLabel: string | null;
+  /** DD-CAT-V2 M4. */
+  priceCents?: bigint | null;
+  currency?: string;
+  taxRateBp?: number;
+  publishedAt?: Date | null;
+  /** DD-CAT-03: enriched card aggregates. */
+  ratingAverage?: number | null;
+  ratingCount?: number | null;
+  compareAtPrice?: string | null;
+  stockCount?: number | null;
+  /** DD-CAT-V2 M2/M3/M5. */
+  categoryIds?: string[];
+  attributeValues?: ProductAttributeValueDto[];
+  variants?: PublicVariantDto[];
   available: boolean;
   published: boolean;
   seoTitle: string | null;
@@ -174,6 +242,9 @@ export type ProductRow = {
   updatedAt: Date;
   gallery?: readonly GalleryRow[] | null;
 };
+
+// DD-CAT-V2 M4 price helpers live in `lib/price-format.ts` and are re-exported
+// above so the domain and the client-safe WhatsApp CTA share one implementation.
 
 type UnknownRecord = { readonly [key: string]: unknown };
 
@@ -221,12 +292,110 @@ export function proposeSlug(name: string): string {
   return candidate.length > 0 ? candidate : 'producto';
 }
 
+/**
+ * DD-CAT-V2 M1: mirrors the SQL brand normalization. Non-alphanumeric runs
+ * become one hyphen, edges are trimmed and an empty result maps to the
+ * reserved `sin-marca` slug (never an empty or invented brand).
+ */
+export function normalizeBrandSlug(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug.length > 0 ? slug : 'sin-marca';
+}
+
 function invalidProduct(message: string, details?: unknown): ProductContentError {
   return new ProductContentError(422, 'INVALID_PRODUCT', message, details);
 }
 
 function invalidSlug(message: string, details?: unknown): ProductContentError {
   return new ProductContentError(422, 'INVALID_SLUG', message, details);
+}
+
+function invalidPrice(message: string, details?: unknown): ProductContentError {
+  return new ProductContentError(422, 'PRICE_INVALID', message, details);
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function readUuidArray(
+  record: UnknownRecord,
+  field: string,
+): string[] | ProductContentError {
+  const value = record[field];
+  if (!Array.isArray(value)) {
+    return invalidProduct(`The ${field} field must be an array.`, { field });
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string' || !UUID_PATTERN.test(item)) {
+      return invalidProduct(`The ${field} field contains an invalid UUID.`, { field });
+    }
+    if (seen.has(item)) {
+      return invalidProduct(`The ${field} field cannot contain duplicates.`, { field });
+    }
+    seen.add(item);
+    result.push(item);
+  }
+  return result;
+}
+
+function readOptionalBrandId(value: unknown): string | null | ProductContentError {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || !UUID_PATTERN.test(value)) {
+    return invalidProduct('The brandId is not valid.', { field: 'brandId' });
+  }
+  return value;
+}
+
+/** DD-CAT-V2 M4: only COP is supported by the storefront. */
+function readCurrency(value: unknown): 'COP' | null | ProductContentError {
+  if (value === undefined || value === null) return null;
+  if (value !== 'COP') {
+    return invalidPrice('The currency is not supported.', { field: 'currency' });
+  }
+  return value;
+}
+
+/** DD-CAT-V2 M4: the storefront uses the 19% IVA default. */
+function readTaxRateBp(value: unknown): number | null | ProductContentError {
+  if (value === undefined || value === null) return null;
+  if (value !== 1900) {
+    return invalidPrice('The tax rate is not supported.', { field: 'taxRateBp' });
+  }
+  return value;
+}
+
+function readUuidArrayIfPresent(
+  record: UnknownRecord,
+  field: string,
+): string[] | undefined | ProductContentError {
+  const value = record[field];
+  if (value === undefined) return undefined;
+  if (value === null) return [];
+  return readUuidArray(record, field);
+}
+
+/** Reads `priceCents`: absent/null, a non-negative integer or a digit string. */
+function readOptionalPriceCents(value: unknown): bigint | number | null | ProductContentError {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'number') {
+    // JSON numbers lose precision above 2^53; require a safe integer.
+    if (!Number.isInteger(value) || !Number.isSafeInteger(value) || value < 0) {
+      return invalidPrice('The price is invalid.', { field: 'priceCents' });
+    }
+    return value;
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value)) {
+    try {
+      return BigInt(value);
+    } catch {
+      return invalidPrice('The price is invalid.', { field: 'priceCents' });
+    }
+  }
+  return invalidPrice('The price is invalid.', { field: 'priceCents' });
 }
 
 /** Converts a domain error into the documented API envelope error. */
@@ -376,8 +545,31 @@ export function parseProductPayload(input: unknown): ProductPayload | ProductCon
 
   const name = readRequiredText(input, 'name', PRODUCT_RULES.maxNameLength);
   if (name instanceof ProductContentError) return name;
-  const brand = readRequiredText(input, 'brand', PRODUCT_RULES.maxBrandLength);
-  if (brand instanceof ProductContentError) return brand;
+
+  const brandId = readOptionalBrandId(input.brandId);
+  if (brandId instanceof ProductContentError) return brandId;
+  const brandIdPresent = input.brandId !== undefined;
+  const hasBrandId = brandId !== null;
+
+  let brand: string | undefined;
+  if (input.brand !== undefined) {
+    if (hasBrandId) {
+      // The structured id wins; the legacy text is accepted but optional.
+      if (typeof input.brand === 'string' && input.brand.trim().length > 0) {
+        const parsedBrand = readRequiredText(input, 'brand', PRODUCT_RULES.maxBrandLength);
+        if (parsedBrand instanceof ProductContentError) return parsedBrand;
+        brand = parsedBrand;
+      }
+    } else {
+      const parsedBrand = readRequiredText(input, 'brand', PRODUCT_RULES.maxBrandLength);
+      if (parsedBrand instanceof ProductContentError) return parsedBrand;
+      brand = parsedBrand;
+    }
+  }
+  // `brandId: null` is allowed (resolves to the reserved "sin-marca" brand).
+  if (brand === undefined && !brandIdPresent) {
+    return invalidProduct('The brand or brandId field is required.', { field: 'brand' });
+  }
 
   const shortDescription = readOptionalText(
     input,
@@ -419,6 +611,7 @@ export function parseProductPayload(input: unknown): ProductPayload | ProductCon
   if (usageTypes instanceof ProductContentError) return usageTypes;
   const ingredients = readOptionalText(input, 'ingredients', PRODUCT_RULES.maxLongTextLength);
   if (ingredients instanceof ProductContentError) return ingredients;
+  const hasPriceLabel = input.priceLabel !== undefined;
   const priceLabel = readOptionalText(
     input,
     'priceLabel',
@@ -450,10 +643,33 @@ export function parseProductPayload(input: unknown): ProductPayload | ProductCon
   const slugField = readSlugField(input);
   if (slugField instanceof ProductContentError) return slugField;
 
+  const explicitPriceCents = readOptionalPriceCents(input.priceCents);
+  if (explicitPriceCents instanceof ProductContentError) return explicitPriceCents;
+  // DD-CAT-V2 M4: `priceLabel` is the source of truth for the structured
+  // price; an explicit `priceCents` is only honoured when no label is sent.
+  const priceCents = hasPriceLabel
+    ? parsePriceLabelToCents(priceLabel ?? '')
+    : (explicitPriceCents ?? null);
+  const currency = readCurrency(input.currency);
+  if (currency instanceof ProductContentError) return currency;
+  const taxRateBp = readTaxRateBp(input.taxRateBp);
+  if (taxRateBp instanceof ProductContentError) return taxRateBp;
+  const categoryIds = readUuidArrayIfPresent(input, 'categoryIds');
+  if (categoryIds instanceof ProductContentError) return categoryIds;
+  const attributeValueIds = readUuidArrayIfPresent(input, 'attributeValueIds');
+  if (attributeValueIds instanceof ProductContentError) return attributeValueIds;
+  let presentation: string | null | undefined;
+  if (input.presentation !== undefined) {
+    const parsedPresentation = readOptionalText(input, 'presentation', PRODUCT_RULES.maxSizeLength);
+    if (parsedPresentation instanceof ProductContentError) return parsedPresentation;
+    presentation = parsedPresentation;
+  }
+
   return {
     ...slugField,
     name,
-    brand,
+    ...(brand === undefined ? {} : { brand }),
+    ...(brandIdPresent ? { brandId } : {}),
     shortDescription,
     description,
     instructions,
@@ -464,6 +680,12 @@ export function parseProductPayload(input: unknown): ProductPayload | ProductCon
     usageTypes,
     ingredients,
     priceLabel,
+    ...(priceCents === null && !hasPriceLabel ? {} : { priceCents }),
+    ...(currency === null ? {} : { currency }),
+    ...(taxRateBp === null ? {} : { taxRateBp }),
+    ...(categoryIds === undefined ? {} : { categoryIds }),
+    ...(attributeValueIds === undefined ? {} : { attributeValueIds }),
+    ...(presentation === undefined ? {} : { presentation }),
     available,
     published,
     seoTitle,
@@ -483,6 +705,7 @@ export function parseProductPatchPayload(
   }
 
   const result: ProductPatchPayload = {};
+  const hasPriceLabel = input.priceLabel !== undefined;
 
   if (input.name !== undefined) {
     const name = readRequiredText(input, 'name', PRODUCT_RULES.maxNameLength);
@@ -493,6 +716,11 @@ export function parseProductPatchPayload(
     const brand = readRequiredText(input, 'brand', PRODUCT_RULES.maxBrandLength);
     if (brand instanceof ProductContentError) return brand;
     result.brand = brand;
+  }
+  if (input.brandId !== undefined) {
+    const brandId = readOptionalBrandId(input.brandId);
+    if (brandId instanceof ProductContentError) return brandId;
+    result.brandId = brandId;
   }
   if (input.shortDescription !== undefined) {
     const value = readOptionalText(
@@ -565,6 +793,9 @@ export function parseProductPatchPayload(
     const value = readOptionalText(input, 'priceLabel', PRODUCT_RULES.maxPriceLabelLength);
     if (value instanceof ProductContentError) return value;
     result.priceLabel = value;
+    // DD-CAT-V2 M4: the label is the source of truth, so the structured price
+    // is always derived from it (an unparseable label clears `priceCents`).
+    result.priceCents = parsePriceLabelToCents(value ?? '');
   }
   if (input.seoTitle !== undefined) {
     const value = readOptionalText(input, 'seoTitle', PRODUCT_RULES.maxSeoTitleLength);
@@ -597,6 +828,36 @@ export function parseProductPatchPayload(
     }
     result.slug = slug;
   }
+  if (input.priceCents !== undefined) {
+    const priceCents = readOptionalPriceCents(input.priceCents);
+    if (priceCents instanceof ProductContentError) return priceCents;
+    if (!hasPriceLabel) result.priceCents = priceCents;
+  }
+  if (input.currency !== undefined) {
+    const currency = readCurrency(input.currency);
+    if (currency instanceof ProductContentError) return currency;
+    if (currency !== null) result.currency = currency;
+  }
+  if (input.taxRateBp !== undefined) {
+    const taxRateBp = readTaxRateBp(input.taxRateBp);
+    if (taxRateBp instanceof ProductContentError) return taxRateBp;
+    if (taxRateBp !== null) result.taxRateBp = taxRateBp;
+  }
+  if (input.categoryIds !== undefined) {
+    const categoryIds = readUuidArrayIfPresent(input, 'categoryIds');
+    if (categoryIds instanceof ProductContentError) return categoryIds;
+    result.categoryIds = categoryIds;
+  }
+  if (input.attributeValueIds !== undefined) {
+    const attributeValueIds = readUuidArrayIfPresent(input, 'attributeValueIds');
+    if (attributeValueIds instanceof ProductContentError) return attributeValueIds;
+    result.attributeValueIds = attributeValueIds;
+  }
+  if (input.presentation !== undefined) {
+    const presentation = readOptionalText(input, 'presentation', PRODUCT_RULES.maxSizeLength);
+    if (presentation instanceof ProductContentError) return presentation;
+    result.presentation = presentation;
+  }
 
   return result;
 }
@@ -621,11 +882,16 @@ export function toProductDto(row: ProductRow): ProductDto {
     .sort((left, right) => left.position - right.position)
     .map(toGalleryItemDto);
 
+  const priceCents = row.priceCents ?? null;
+  const currency = row.currency ?? 'COP';
+
   return {
     id: row.id,
     slug: row.slug,
     name: row.name,
-    brand: row.brand,
+    brand: row.brandName ?? row.brand,
+    brandId: row.brandId ?? null,
+    brandName: row.brandName ?? row.brand,
     shortDescription: row.shortDescription,
     description: row.description,
     instructions: row.instructions,
@@ -636,6 +902,13 @@ export function toProductDto(row: ProductRow): ProductDto {
     usageTypes: [...row.usageTypes],
     ingredients: row.ingredients,
     priceLabel: row.priceLabel,
+    priceCents: priceCents === null ? null : priceCents.toString(),
+    currency,
+    taxRateBp: row.taxRateBp ?? 1900,
+    publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+    categoryIds: [...(row.categoryIds ?? [])],
+    attributeValues: (row.attributeValues ?? []).map((value) => ({ ...value })),
+    variants: (row.variants ?? []).map((variant) => ({ ...variant })),
     available: row.available,
     published: row.published,
     seoTitle: row.seoTitle,
@@ -643,6 +916,144 @@ export function toProductDto(row: ProductRow): ProductDto {
     gallery,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+// --- DD-CAT-03 product card enrichment -------------------------------------
+
+/** Date-like value accepted by the pure card helpers. */
+type CardDate = Date | string | null | undefined;
+
+/** True when `value` is a non-empty string after trimming. */
+function hasText(value: string | null | undefined): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+/** Parses a date-like value without throwing; `null` for anything invalid. */
+function toDate(value: CardDate): Date | null {
+  if (value === null || value === undefined) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * DD-CAT-03 section 5: single badge precedence.
+ * `out_of_stock` > `sale` (with `compareAtPrice`) > `new` (published < 30 days)
+ * > `low_stock` (`stockCount <= 5`) > `null`. Absent data never invents a badge.
+ */
+export function resolveProductBadge(input: {
+  available: boolean;
+  compareAtPrice?: string | null;
+  stockCount?: number | null;
+  publishedAt?: CardDate;
+}): ProductCardBadge | null {
+  if (input.available === false) return 'out_of_stock';
+  if (hasText(input.compareAtPrice)) return 'sale';
+  const publishedAt = toDate(input.publishedAt);
+  if (
+    publishedAt !== null &&
+    Date.now() - publishedAt.getTime() < 30 * 24 * 60 * 60 * 1000
+  ) {
+    return 'new';
+  }
+  if (input.stockCount !== null && input.stockCount !== undefined && input.stockCount <= 5) {
+    return 'low_stock';
+  }
+  return null;
+}
+
+/**
+ * DD-CAT-03 section 5: `size · skin types`, using whatever exists. Skin types
+ * use the same Spanish labels as the PDP (`SKIN_TYPE_LABELS`); an unknown value
+ * is skipped instead of rendered as `undefined`.
+ */
+export function buildPresentationLabel(input: {
+  size?: string | null;
+  skinTypes?: readonly SkinTypeValue[] | null;
+}): string | null {
+  const parts: string[] = [];
+  if (hasText(input.size)) parts.push(input.size.trim());
+  const skinLabels = (input.skinTypes ?? []).flatMap((value) =>
+    value in SKIN_TYPE_LABELS ? [SKIN_TYPE_LABELS[value]] : [],
+  );
+  if (skinLabels.length > 0) parts.push(skinLabels.join(', '));
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/** Minimal source shape shared by the Home resolver and the cross-sell mapper. */
+export type ProductCardSource = {
+  slug: string;
+  name: string;
+  brand: string;
+  brandName?: string;
+  image?: string | null;
+  available: boolean;
+  priceLabel?: string | null;
+  priceCents?: bigint | null;
+  shortDescription?: string | null;
+  benefits?: readonly string[];
+  size?: string | null;
+  skinTypes?: readonly SkinTypeValue[];
+  ratingAverage?: number | null;
+  ratingCount?: number | null;
+  compareAtPrice?: string | null;
+  stockCount?: number | null;
+  publishedAt?: CardDate;
+};
+
+/**
+ * DD-CAT-03: maps a catalog/cross-sell row to the display card. Missing data is
+ * omitted, never invented. The rating is only emitted when it is meaningful
+ * (`ratingCount >= 3` and `ratingAverage >= 4`); a positive `ratingCount` is
+ * kept on its own so the UI can decide without a second read.
+ */
+export function buildProductCardData(source: ProductCardSource): ProductCardData {
+  const benefit =
+    source.benefits?.find((item) => hasText(item)) ??
+    (hasText(source.shortDescription) ? source.shortDescription.trim() : null);
+  const presentationLabel = buildPresentationLabel({
+    size: source.size ?? null,
+    skinTypes: source.skinTypes ?? null,
+  });
+  const ratingCount =
+    typeof source.ratingCount === 'number' &&
+    Number.isFinite(source.ratingCount) &&
+    source.ratingCount > 0
+      ? Math.trunc(source.ratingCount)
+      : null;
+  const ratingAverage =
+    typeof source.ratingAverage === 'number' &&
+    Number.isFinite(source.ratingAverage) &&
+    ratingCount !== null &&
+    ratingCount >= 3 &&
+    source.ratingAverage >= 4
+      ? Math.round(source.ratingAverage * 10) / 10
+      : null;
+  const badge = resolveProductBadge({
+    available: source.available,
+    compareAtPrice: source.compareAtPrice ?? null,
+    stockCount: source.stockCount ?? null,
+    publishedAt: source.publishedAt ?? null,
+  });
+  const publishedAt = toDate(source.publishedAt);
+
+  return {
+    slug: source.slug,
+    name: source.name,
+    brand: source.brandName ?? source.brand,
+    ...(source.image === null || source.image === undefined ? {} : { image: source.image }),
+    availability: source.available ? ('available' as const) : ('out_of_stock' as const),
+    ...(() => {
+      const price = resolveDisplayPrice(source.priceCents ?? null, source.priceLabel ?? null);
+      return price === null ? {} : { priceLabel: price };
+    })(),
+    ...(benefit === null ? {} : { benefit }),
+    ...(presentationLabel === null ? {} : { presentationLabel }),
+    ...(ratingAverage === null ? {} : { ratingAverage }),
+    ...(ratingCount === null ? {} : { ratingCount }),
+    ...(badge === null ? {} : { badge }),
+    ...(publishedAt === null ? {} : { publishedAt: publishedAt.toISOString() }),
+    ...(hasText(source.compareAtPrice) ? { compareAtPrice: source.compareAtPrice.trim() } : {}),
   };
 }
 
@@ -663,14 +1074,64 @@ export async function loadPublishedCatalog(
       slug: true,
       name: true,
       brand: true,
+      brandRef: { select: { name: true } },
       available: true,
       priceLabel: true,
+      priceCents: true,
+      // DD-CAT-03: card enrichment, still one query (no N+1).
+      shortDescription: true,
+      benefits: true,
+      size: true,
+      skinTypes: true,
+      ratingAverage: true,
+      ratingCount: true,
+      compareAtPrice: true,
+      stockCount: true,
+      publishedAt: true,
     },
   });
-  return new Map(rows.map((row) => [row.slug, row]));
+  return new Map(
+    rows.map((row) => {
+      const brandName = row.brandRef?.name ?? row.brand;
+      return [
+        row.slug,
+        {
+          slug: row.slug,
+          name: row.name,
+          brand: brandName,
+          ...(row.brandRef?.name === undefined ? {} : { brandName }),
+          available: row.available,
+          priceLabel: row.priceLabel,
+          ...(row.priceCents === undefined ? {} : { priceCents: row.priceCents }),
+          shortDescription: row.shortDescription,
+          benefits: row.benefits,
+          size: row.size,
+          skinTypes: row.skinTypes,
+          ratingAverage: row.ratingAverage,
+          ratingCount: row.ratingCount,
+          compareAtPrice: row.compareAtPrice,
+          stockCount: row.stockCount,
+          publishedAt: row.publishedAt,
+        } satisfies CatalogCard,
+      ];
+    }),
+  );
 }
 
-export type GalleryReader = Pick<PrismaClient, 'mediaAssignment'>;
+export type GalleryReader = Pick<PrismaClient, 'product' | '$queryRaw'>;
+
+type GalleryRawRow = {
+  mediaId: string;
+  position: number;
+  alt: string | null;
+  refKey: string | null;
+  productId: string | null;
+  url: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  bytes: number;
+};
 
 /**
  * Reads every PRODUCT_GALLERY assignment for the given slugs in one query and
@@ -682,23 +1143,58 @@ export async function loadProductGalleries(
 ): Promise<Map<string, GalleryRow[]>> {
   const grouped = new Map<string, GalleryRow[]>();
   if (slugs.length === 0) return grouped;
-  const rows = await prisma.mediaAssignment.findMany({
-    where: { scope: 'PRODUCT', slot: 'PRODUCT_GALLERY', refKey: { in: [...slugs] } },
-    include: {
-      media: { select: { url: true, mimeType: true, width: true, height: true, bytes: true } },
-    },
-    orderBy: [{ refKey: 'asc' }, { position: 'asc' }],
-  });
+  const slugSet = new Set(slugs);
+  // One SQL query with an explicit join: loading `media` through Prisma's
+  // relation loader would add a second query and break the PDP budget.
+  const rows = await prisma.$queryRaw<GalleryRawRow[]>`
+    SELECT ma."mediaId", ma.position, ma.alt, ma."refKey", ma."productId",
+           m.url, m."mimeType", m.width, m.height, m.bytes
+      FROM "media_assignments" ma
+      JOIN "media" m ON m.id = ma."mediaId"
+     WHERE ma.scope = 'PRODUCT' AND ma.slot = 'PRODUCT_GALLERY'
+       AND (
+         ma."refKey" = ANY(${slugs})
+         OR ma."productId" IN (
+           SELECT id FROM "products" WHERE slug = ANY(${slugs})
+         )
+       )
+     ORDER BY ma.position ASC
+  `;
+
+  const missingProductIds = [
+    ...new Set(
+      rows
+        .filter((row) => row.refKey === null && row.productId !== null)
+        .map((row) => row.productId as string),
+    ),
+  ];
+  const slugByProductId = new Map<string, string>();
+  if (missingProductIds.length > 0) {
+    const products = await prisma.product.findMany({
+      where: { id: { in: missingProductIds } },
+      select: { id: true, slug: true },
+    });
+    for (const product of products) slugByProductId.set(product.id, product.slug);
+  }
+
   for (const row of rows) {
-    if (row.refKey === null) continue;
+    const slug =
+      row.refKey ?? (row.productId === null ? null : (slugByProductId.get(row.productId) ?? null));
+    if (slug === null || !slugSet.has(slug)) continue;
     const entry: GalleryRow = {
       mediaId: row.mediaId,
       position: row.position,
       alt: row.alt,
-      media: row.media,
+      media: {
+        url: row.url,
+        mimeType: row.mimeType,
+        width: row.width,
+        height: row.height,
+        bytes: row.bytes,
+      },
     };
-    const list = grouped.get(row.refKey);
-    if (list === undefined) grouped.set(row.refKey, [entry]);
+    const list = grouped.get(slug);
+    if (list === undefined) grouped.set(slug, [entry]);
     else list.push(entry);
   }
   return grouped;
@@ -768,18 +1264,35 @@ export function resolveSelections(
       // a graceful fallback when the product has no gallery yet.
       const galleryImage = includePrice ? coverImageUrl(options.galleries?.get(slug)) : null;
       const image = galleryImage ?? configuredImage;
-      const priceLabel =
-        includePrice && card.priceLabel !== null && card.priceLabel.trim().length > 0
-          ? card.priceLabel
-          : null;
-      resolved.push({
-        slug,
-        name: card.name,
-        brand: card.brand,
-        ...(image === null ? {} : { image }),
-        availability: card.available ? 'available' : 'out_of_stock',
-        ...(priceLabel === null ? {} : { priceLabel }),
-      });
+      resolved.push(
+        buildProductCardData({
+          slug,
+          name: card.name,
+          brand: card.brand,
+          ...(card.brandName === undefined ? {} : { brandName: card.brandName }),
+          ...(image === null ? {} : { image }),
+          available: card.available,
+          // DD-CAT-02 S2: the Home keeps the whole price block (including the
+          // compare-at price) behind the flag.
+          ...(includePrice
+            ? {
+                priceLabel: card.priceLabel,
+                ...(card.priceCents === undefined ? {} : { priceCents: card.priceCents }),
+                compareAtPrice: card.compareAtPrice,
+              }
+            : {}),
+          ...(card.shortDescription === undefined
+            ? {}
+            : { shortDescription: card.shortDescription }),
+          ...(card.benefits === undefined ? {} : { benefits: card.benefits }),
+          ...(card.size === undefined ? {} : { size: card.size }),
+          ...(card.skinTypes === undefined ? {} : { skinTypes: card.skinTypes }),
+          ...(card.ratingAverage === undefined ? {} : { ratingAverage: card.ratingAverage }),
+          ...(card.ratingCount === undefined ? {} : { ratingCount: card.ratingCount }),
+          ...(card.stockCount === undefined ? {} : { stockCount: card.stockCount }),
+          ...(card.publishedAt === undefined ? {} : { publishedAt: card.publishedAt }),
+        }),
+      );
     }
     return resolved;
   };
@@ -876,7 +1389,10 @@ export type ProductPageProduct = {
   id: string;
   slug: string;
   name: string;
+  /** Resolved brand (DD-CAT-V2 M1). */
   brand: string;
+  brandId: string | null;
+  brandName: string;
   shortDescription: string | null;
   description: string | null;
   instructions: string | null;
@@ -887,10 +1403,71 @@ export type ProductPageProduct = {
   usageTypes: UsageTypeValue[];
   ingredients: string | null;
   priceLabel: string | null;
+  priceCents: string | null;
+  currency: string;
+  taxRateBp: number;
+  publishedAt: string | null;
+  categoryIds: string[];
+  attributeValues: ProductAttributeValueDto[];
+  variants: PublicVariantDto[];
   available: boolean;
   seoTitle: string | null;
   seoDescription: string | null;
 };
+
+/** Maps a variant row to the public allowlist; never exposes sku/barcode/cost. */
+export function toPublicVariantDto(variant: {
+  id: string;
+  presentation: string | null;
+  priceCents: bigint | number | string | null;
+  compareAtPriceCents: bigint | number | string | null;
+  isDefault: boolean;
+  status: string;
+}): PublicVariantDto {
+  const toString = (value: bigint | number | string | null): string | null =>
+    value === null ? null : value.toString();
+  return {
+    id: variant.id,
+    presentation: variant.presentation,
+    priceCents: toString(variant.priceCents),
+    compareAtPriceCents: toString(variant.compareAtPriceCents),
+    isDefault: variant.isDefault,
+    status: variant.status,
+  };
+}
+
+/** Maps a persistence row to the public product sheet. */
+export function toProductPageProduct(row: ProductRow): ProductPageProduct {
+  const priceCents = row.priceCents ?? null;
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    brand: row.brandName ?? row.brand,
+    brandId: row.brandId ?? null,
+    brandName: row.brandName ?? row.brand,
+    shortDescription: row.shortDescription,
+    description: row.description,
+    instructions: row.instructions,
+    precautions: row.precautions,
+    benefits: [...row.benefits],
+    size: row.size,
+    skinTypes: [...row.skinTypes],
+    usageTypes: [...row.usageTypes],
+    ingredients: row.ingredients,
+    priceLabel: row.priceLabel,
+    priceCents: priceCents === null ? null : priceCents.toString(),
+    currency: row.currency ?? 'COP',
+    taxRateBp: row.taxRateBp ?? 1900,
+    publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+    categoryIds: [...(row.categoryIds ?? [])],
+    attributeValues: (row.attributeValues ?? []).map((value) => ({ ...value })),
+    variants: (row.variants ?? []).map((variant) => ({ ...variant })),
+    available: row.available,
+    seoTitle: row.seoTitle,
+    seoDescription: row.seoDescription,
+  };
+}
 
 /**
  * Approved reviews for the public sheet: summary, the newest items (capped)
@@ -916,12 +1493,27 @@ export type CrossSellCandidate = {
   slug: string;
   name: string;
   brand: string;
+  /** DD-CAT-V2 M1: resolved brand name. */
+  brandName?: string;
   available: boolean;
   priceLabel: string | null;
+  priceCents?: bigint | null;
   createdAt: Date;
+  /** DD-CAT-03: enrichment fields, all optional. */
+  shortDescription?: string | null;
+  benefits?: readonly string[];
+  size?: string | null;
+  skinTypes?: readonly SkinTypeValue[];
+  ratingAverage?: number | null;
+  ratingCount?: number | null;
+  compareAtPrice?: string | null;
+  stockCount?: number | null;
+  publishedAt?: Date | string | null;
 };
 
-export type CrossSellCurrent = Pick<CrossSellCandidate, 'slug' | 'brand'>;
+export type CrossSellCurrent = Pick<CrossSellCandidate, 'slug' | 'brand'> & {
+  brandName?: string;
+};
 
 type CrossSellCandidateReader = Pick<PrismaClient, 'product'>;
 
@@ -952,11 +1544,12 @@ export function buildCrossSell(
     return left.slug.localeCompare(right.slug);
   };
 
+  const currentBrand = current.brandName ?? current.brand;
   const sameBrand: CrossSellCandidate[] = [];
   const otherBrands: CrossSellCandidate[] = [];
   for (const candidate of candidates) {
     if (candidate.slug === current.slug) continue;
-    if (candidate.brand === current.brand) sameBrand.push(candidate);
+    if ((candidate.brandName ?? candidate.brand) === currentBrand) sameBrand.push(candidate);
     else otherBrands.push(candidate);
   }
   sameBrand.sort(byPriority);
@@ -971,15 +1564,26 @@ export function buildCrossSell(
 }
 
 function toProductCard(candidate: CrossSellCandidate): ProductCardData {
-  return {
+  return buildProductCardData({
     slug: candidate.slug,
     name: candidate.name,
     brand: candidate.brand,
-    availability: candidate.available ? ('available' as const) : ('out_of_stock' as const),
-    ...(candidate.priceLabel === null || candidate.priceLabel.trim().length === 0
+    ...(candidate.brandName === undefined ? {} : { brandName: candidate.brandName }),
+    available: candidate.available,
+    priceLabel: candidate.priceLabel,
+    ...(candidate.priceCents === undefined ? {} : { priceCents: candidate.priceCents }),
+    ...(candidate.shortDescription === undefined
       ? {}
-      : { priceLabel: candidate.priceLabel }),
-  };
+      : { shortDescription: candidate.shortDescription }),
+    ...(candidate.benefits === undefined ? {} : { benefits: candidate.benefits }),
+    ...(candidate.size === undefined ? {} : { size: candidate.size }),
+    ...(candidate.skinTypes === undefined ? {} : { skinTypes: candidate.skinTypes }),
+    ...(candidate.ratingAverage === undefined ? {} : { ratingAverage: candidate.ratingAverage }),
+    ...(candidate.ratingCount === undefined ? {} : { ratingCount: candidate.ratingCount }),
+    ...(candidate.compareAtPrice === undefined ? {} : { compareAtPrice: candidate.compareAtPrice }),
+    ...(candidate.stockCount === undefined ? {} : { stockCount: candidate.stockCount }),
+    ...(candidate.publishedAt === undefined ? {} : { publishedAt: candidate.publishedAt }),
+  });
 }
 
 /**
@@ -1005,18 +1609,74 @@ async function loadCrossSellCandidates(
   return prisma.product.findMany({
     where: { published: true, deletedAt: null, slug: { not: currentSlug } },
     orderBy: [{ createdAt: 'desc' }, { slug: 'asc' }],
+    // `brandRef` is intentionally omitted: loading it would add a relation
+    // query and break the five-query PDP budget. The legacy text is the
+    // cross-sell brand during the expand window.
     select: {
       slug: true,
       name: true,
       brand: true,
       available: true,
       priceLabel: true,
+      priceCents: true,
       createdAt: true,
+      // DD-CAT-03: card enrichment, still one query (no N+1).
+      shortDescription: true,
+      benefits: true,
+      size: true,
+      skinTypes: true,
+      ratingAverage: true,
+      ratingCount: true,
+      compareAtPrice: true,
+      stockCount: true,
+      publishedAt: true,
     },
   });
 }
 
-export type ProductPageReader = Pick<PrismaClient, 'product' | 'mediaAssignment' | 'review'>;
+export type ProductPageReader = Pick<
+  PrismaClient,
+  'product' | 'mediaAssignment' | 'review' | '$queryRaw'
+>;
+
+/** Raw row of the single PDP read: product + brand + facets + default variant. */
+type ProductPageRawRow = {
+  id: string;
+  slug: string;
+  name: string;
+  brand: string;
+  brandId: string | null;
+  brandName: string | null;
+  shortDescription: string | null;
+  description: string | null;
+  instructions: string | null;
+  precautions: string | null;
+  benefits: string[];
+  size: string | null;
+  skinTypes: string[];
+  usageTypes: string[];
+  ingredients: string | null;
+  priceLabel: string | null;
+  priceCents: bigint | null;
+  currency: string;
+  taxRateBp: number;
+  publishedAt: Date | null;
+  available: boolean;
+  published: boolean;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  attributeValues: ProductAttributeValueDto[] | null;
+  variant: {
+    id: string;
+    presentation: string | null;
+    priceCents: string | null;
+    compareAtPriceCents: string | null;
+    isDefault: boolean;
+    status: string;
+  } | null;
+};
 
 /** The PDP lists at most 20 approved reviews (pagination is F3 debt, O3). */
 export const PUBLIC_REVIEW_LIMIT = 20;
@@ -1057,53 +1717,108 @@ export async function loadPublishedProductBySlug(
   const parsedSlug = parseSlug(slug);
   if (parsedSlug === null) return null;
 
-  const row = await prisma.product.findFirst({
-    where: { slug: parsedSlug, published: true, deletedAt: null },
-    select: {
-      id: true,
-      slug: true,
-      name: true,
-      brand: true,
-      shortDescription: true,
-      description: true,
-      instructions: true,
-      precautions: true,
-      benefits: true,
-      size: true,
-      skinTypes: true,
-      usageTypes: true,
-      ingredients: true,
-      priceLabel: true,
-      available: true,
-      seoTitle: true,
-      seoDescription: true,
-    },
-  });
-  if (row === null) return null;
+  // DD-CAT-V2: ONE query for the product + resolved brand + facets + default
+  // variant. `relationLoadStrategy` is not available in Prisma 6.19.3 at the
+  // query level, so the joins are written explicitly to stay within the
+  // five-query PDP budget.
+  const rows = await prisma.$queryRaw<ProductPageRawRow[]>`
+    SELECT
+      p.id, p.slug, p.name, p.brand,
+      b.id AS "brandId", b.name AS "brandName",
+      p."shortDescription", p.description, p.instructions, p.precautions,
+      p.benefits, p.size, p."skinTypes", p."usageTypes", p.ingredients,
+      p."priceLabel", p."priceCents", p.currency, p."taxRateBp", p."publishedAt",
+      p.available, p.published, p."seoTitle", p."seoDescription",
+      p."createdAt", p."updatedAt",
+      COALESCE((
+        SELECT json_agg(json_build_object(
+                   'attributeCode', a.code,
+                   'valueCode', av.code,
+                   'label', av.label
+                 ) ORDER BY a.code, av.code)
+          FROM "product_attribute_values" pav
+          JOIN "attribute_values" av ON av.id = pav."attributeValueId"
+          JOIN "attributes" a ON a.id = pav."attributeId"
+         WHERE pav."productId" = p.id
+      ), '[]'::json) AS "attributeValues",
+      (SELECT json_build_object(
+                 'id', v.id,
+                 'presentation', v.presentation,
+                 'priceCents', v."priceCents"::text,
+                 'compareAtPriceCents', v."compareAtPriceCents"::text,
+                 'isDefault', v.is_default,
+                 'status', v.status
+               )
+         FROM "product_variants" v
+        WHERE v."productId" = p.id AND v.is_default AND v.deleted_at IS NULL
+        LIMIT 1) AS "variant"
+      FROM "products" p
+      LEFT JOIN "brands" b ON b.id = p."brandId" AND b.deleted_at IS NULL
+     WHERE p.slug = ${parsedSlug} AND p.published AND p."deletedAt" IS NULL
+     LIMIT 1
+  `;
+  const raw = rows[0];
+  if (raw === undefined) return null;
+
+  const productRow: ProductRow = {
+    id: raw.id,
+    slug: raw.slug,
+    name: raw.name,
+    brand: raw.brand,
+    brandId: raw.brandId,
+    brandName: raw.brandName ?? raw.brand,
+    shortDescription: raw.shortDescription,
+    description: raw.description,
+    instructions: raw.instructions,
+    precautions: raw.precautions,
+    benefits: raw.benefits ?? [],
+    size: raw.size,
+    skinTypes: (raw.skinTypes ?? []) as SkinTypeValue[],
+    usageTypes: (raw.usageTypes ?? []) as UsageTypeValue[],
+    ingredients: raw.ingredients,
+    priceLabel: raw.priceLabel,
+    priceCents: raw.priceCents,
+    currency: raw.currency,
+    taxRateBp: raw.taxRateBp,
+    publishedAt: raw.publishedAt,
+    categoryIds: [],
+    attributeValues: raw.attributeValues ?? [],
+    variants: raw.variant ? [toPublicVariantDto(raw.variant)] : [],
+    available: raw.available,
+    published: raw.published,
+    seoTitle: raw.seoTitle,
+    seoDescription: raw.seoDescription,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+  };
 
   // DD-CAT-02 S1: candidates are read before the gallery batch so the sheet
   // and the cross-sell share one gallery query (RNF-F2-01: five queries max).
   // A cross-sell failure degrades silently; the sheet itself is unaffected.
   let candidates: CrossSellCandidate[] = [];
   try {
-    candidates = await loadCrossSellCandidates(prisma, row.slug);
+    candidates = await loadCrossSellCandidates(prisma, productRow.slug);
   } catch (error) {
     const log = options.log ?? ((entry) => console.warn(JSON.stringify(entry)));
     log({
       component: 'loadPublishedProductBySlug',
       event: 'cross_sell_read_failed',
       requestId: options.requestId ?? crypto.randomUUID(),
-      productSlug: row.slug,
+      productSlug: productRow.slug,
       errorType: safeErrorType(error),
     });
   }
 
-  const related = buildCrossSell(candidates, { slug: row.slug, brand: row.brand });
+  const related = buildCrossSell(candidates, {
+    slug: productRow.slug,
+    brand: productRow.brandName ?? productRow.brand,
+    brandName: productRow.brandName ?? productRow.brand,
+  });
   const galleries = await loadProductGalleries(prisma, [
-    row.slug,
+    productRow.slug,
     ...related.map((card) => card.slug),
   ]);
-  const gallery = [...(galleries.get(row.slug) ?? [])]
+  const gallery = [...(galleries.get(productRow.slug) ?? [])]
     .sort((left, right) => left.position - right.position)
     .map(toGalleryItemDto);
   const relatedWithImages = attachCovers(related, galleries);
@@ -1115,7 +1830,7 @@ export async function loadPublishedProductBySlug(
   };
 
   try {
-    const approvedWhere = { productId: row.id, status: 'APPROVED' } as const;
+    const approvedWhere = { productId: productRow.id, status: 'APPROVED' } as const;
     const [grouped, items] = await Promise.all([
       prisma.review.groupBy({
         by: ['rating'],
@@ -1151,35 +1866,73 @@ export async function loadPublishedProductBySlug(
       component: 'loadPublishedProductBySlug',
       event: 'reviews_read_failed',
       requestId: options.requestId ?? crypto.randomUUID(),
-      productSlug: row.slug,
+      productSlug: productRow.slug,
       errorType: safeErrorType(error),
     });
   }
 
   return {
-    product: {
-      id: row.id,
-      slug: row.slug,
-      name: row.name,
-      brand: row.brand,
-      shortDescription: row.shortDescription,
-      description: row.description,
-      instructions: row.instructions,
-      precautions: row.precautions,
-      benefits: [...row.benefits],
-      size: row.size,
-      skinTypes: [...row.skinTypes],
-      usageTypes: [...row.usageTypes],
-      ingredients: row.ingredients,
-      priceLabel: row.priceLabel,
-      available: row.available,
-      seoTitle: row.seoTitle,
-      seoDescription: row.seoDescription,
-    },
+    product: toProductPageProduct(productRow),
     gallery,
     reviews,
     related: relatedWithImages,
   };
+}
+
+/**
+ * DD-CAT-V2 M3: keeps `product_attribute_values` in sync with the legacy
+ * `skinTypes` / `usageTypes` arrays while the dual-write window is open.
+ * `replace` removes the previous skin/usage rows first (PATCH); the POST path
+ * passes `false` because the product is new.
+ */
+export async function syncLegacyFacetArrays(
+  tx: Prisma.TransactionClient,
+  productId: string,
+  skinTypes: readonly string[],
+  usageTypes: readonly string[],
+  options: { replace: boolean },
+): Promise<void> {
+  const attributes = await tx.attribute.findMany({
+    where: { code: { in: ['skin_type', 'usage_type'] } },
+    select: { id: true, code: true },
+  });
+  const skinAttribute = attributes.find((attribute) => attribute.code === 'skin_type');
+  const usageAttribute = attributes.find((attribute) => attribute.code === 'usage_type');
+  const attributeIds = [skinAttribute?.id, usageAttribute?.id].filter(
+    (id): id is string => id !== undefined,
+  );
+  if (attributeIds.length === 0) return;
+
+  if (options.replace) {
+    await tx.productAttributeValue.deleteMany({
+      where: { productId, attributeId: { in: attributeIds } },
+    });
+  }
+
+  const requested = [
+    ...skinTypes.map((code) => ({ attributeId: skinAttribute?.id, code })),
+    ...usageTypes.map((code) => ({ attributeId: usageAttribute?.id, code })),
+  ].filter(
+    (entry): entry is { attributeId: string; code: string } => entry.attributeId !== undefined,
+  );
+  if (requested.length === 0) return;
+
+  const values = await tx.attributeValue.findMany({
+    where: { OR: requested.map(({ attributeId, code }) => ({ attributeId, code })) },
+    select: { id: true, attributeId: true, code: true },
+  });
+  const known = new Map(values.map((value) => [`${value.attributeId}:${value.code}`, value.id]));
+  for (const entry of requested) {
+    const attributeValueId = known.get(`${entry.attributeId}:${entry.code}`);
+    if (attributeValueId === undefined) continue;
+    await tx.productAttributeValue.create({
+      data: {
+        productId,
+        attributeId: entry.attributeId,
+        attributeValueId,
+      },
+    });
+  }
 }
 
 export const WHATSAPP_NUMBER_PATTERN = /^57\d{10}$/;

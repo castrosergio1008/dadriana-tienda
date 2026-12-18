@@ -26,6 +26,17 @@ function productRow(overrides: Record<string, unknown> = {}) {
     usageTypes: ['NIGHTLY'],
     ingredients: 'Aqua',
     priceLabel: '$ 45.000',
+    brandId: '423e4567-e89b-12d3-a456-426614174000',
+    brandName: "D'Adriana",
+    priceCents: 4_500_000n,
+    currency: 'COP',
+    taxRateBp: 1900,
+    publishedAt: null,
+    published: true,
+    createdAt: new Date('2026-12-15T00:00:00.000Z'),
+    updatedAt: new Date('2026-12-15T00:00:00.000Z'),
+    attributeValues: [],
+    variant: null,
     available: true,
     seoTitle: null,
     seoDescription: null,
@@ -39,13 +50,12 @@ function galleryRow(overrides: Record<string, unknown> = {}) {
     position: 1,
     alt: 'Foto',
     refKey: 'crema-facial',
-    media: {
-      url: 'https://pub-example.r2.dev/x.jpg',
-      mimeType: 'image/jpeg',
-      width: 800,
-      height: 600,
-      bytes: 1000,
-    },
+    productId: null,
+    url: 'https://pub-example.r2.dev/x.jpg',
+    mimeType: 'image/jpeg',
+    width: 800,
+    height: 600,
+    bytes: 1000,
     ...overrides,
   };
 }
@@ -65,17 +75,45 @@ function reviewRow(overrides: Record<string, unknown> = {}) {
 }
 
 function reader(overrides: Record<string, unknown> = {}): ProductPageReader {
+  const {
+    galleryRows,
+    galleryError,
+    product: productOverride,
+    review: reviewOverride,
+    ...rest
+  } = overrides;
+
+  const rows =
+    (galleryRows as ReturnType<typeof galleryRow>[] | undefined) ?? [
+      galleryRow({ position: 2, mediaId: '323e4567-e89b-12d3-a456-426614174000' }),
+      galleryRow({ position: 1, alt: 'Primera' }),
+    ];
+  const galleryFailure = galleryError as Error | undefined;
+
+  const queryRaw = vi.fn().mockImplementation((strings: TemplateStringsArray) => {
+    const sql = strings.join('');
+    if (sql.includes('media_assignments')) {
+      return galleryFailure === undefined
+        ? Promise.resolve(rows)
+        : Promise.reject(galleryFailure);
+    }
+    return Promise.resolve([productRow()]);
+  });
+
   return {
     product: {
       findFirst: vi.fn().mockResolvedValue(productRow()),
       findMany: vi.fn().mockResolvedValue([]),
+      ...(productOverride as Record<string, unknown> | undefined),
     },
-    mediaAssignment: { findMany: vi.fn().mockResolvedValue([galleryRow()]) },
+    mediaAssignment: { findMany: vi.fn() },
     review: {
       groupBy: vi.fn().mockResolvedValue([{ rating: 5, _count: { _all: 2 } }]),
       findMany: vi.fn().mockResolvedValue([reviewRow()]),
+      ...(reviewOverride as Record<string, unknown> | undefined),
     },
-    ...overrides,
+    $queryRaw: queryRaw,
+    ...rest,
   } as unknown as ProductPageReader;
 }
 
@@ -95,22 +133,16 @@ describe('loadPublishedProductBySlug', () => {
   it('returns null for an invalid slug without querying', async () => {
     const prisma = reader();
     expect(await loadPublishedProductBySlug(prisma, 'malo!slug')).toBeNull();
-    expect(prisma.product.findFirst).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
   it('returns null for a draft, deleted or missing product', async () => {
-    const prisma = reader({ product: { findFirst: vi.fn().mockResolvedValue(null) } });
+    const prisma = reader({ $queryRaw: vi.fn().mockResolvedValue([]) });
     expect(await loadPublishedProductBySlug(prisma, 'crema-facial')).toBeNull();
   });
 
   it('loads the product, ordered gallery and approved reviews in one view', async () => {
     const prisma = reader({
-      mediaAssignment: {
-        findMany: vi.fn().mockResolvedValue([
-          galleryRow({ position: 2, mediaId: '323e4567-e89b-12d3-a456-426614174000' }),
-          galleryRow({ position: 1 }),
-        ]),
-      },
       review: {
         groupBy: vi.fn().mockResolvedValue([
           { rating: 5, _count: { _all: 2 } },
@@ -158,22 +190,17 @@ describe('loadPublishedProductBySlug', () => {
           }),
         ]),
       },
-      mediaAssignment: {
-        findMany: vi.fn().mockResolvedValue([
-          galleryRow({ position: 1, refKey: 'crema-facial' }),
-          galleryRow({
-            position: 1,
-            refKey: 'serum-facial',
-            media: {
-              url: 'https://pub-example.r2.dev/serum.jpg',
-              mimeType: 'image/jpeg',
-              width: 800,
-              height: 800,
-              bytes: 1000,
-            },
-          }),
-        ]),
-      },
+      galleryRows: [
+        galleryRow({ position: 1, refKey: 'crema-facial' }),
+        galleryRow({
+          position: 1,
+          refKey: 'serum-facial',
+          url: 'https://pub-example.r2.dev/serum.jpg',
+          width: 800,
+          height: 800,
+          bytes: 1000,
+        }),
+      ],
     });
 
     const data = await loadPublishedProductBySlug(prisma, 'crema-facial');
@@ -193,8 +220,8 @@ describe('loadPublishedProductBySlug', () => {
     // The fallback card has no gallery: it stays in the list without an image
     // (a missing recommendation image never blocks the sheet).
     expect(data?.related[1]).not.toHaveProperty('image');
-    // One gallery query for the sheet and the cross-sell (RNF-F2-01).
-    expect(prisma.mediaAssignment.findMany).toHaveBeenCalledTimes(1);
+    // One product query + one gallery query (RNF-F2-01).
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
   });
 
   it('degrades the cross-sell to an empty list without breaking the sheet', async () => {
@@ -253,9 +280,7 @@ describe('loadPublishedProductBySlug', () => {
   });
 
   it('lets a gallery/catalog failure propagate instead of faking a sheet', async () => {
-    const prisma = reader({
-      mediaAssignment: { findMany: vi.fn().mockRejectedValue(new Error('boom')) },
-    });
+    const prisma = reader({ galleryError: new Error('boom') });
     await expect(loadPublishedProductBySlug(prisma, 'crema-facial')).rejects.toThrow('boom');
   });
 });

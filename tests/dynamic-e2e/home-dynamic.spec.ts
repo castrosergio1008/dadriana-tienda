@@ -1,7 +1,51 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { Prisma, PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
 
 import { assertLocalDatabaseUrl } from '../../prisma/db-guard.mjs';
+
+const axeSource = readFileSync(join(process.cwd(), 'node_modules/axe-core/axe.min.js'), 'utf8');
+
+type AxeViolation = { id: string; impact?: string; nodes: number };
+
+async function runAxe(page: Page): Promise<AxeViolation[]> {
+  return page.evaluate(async () => {
+    const axe = (
+      window as Window & {
+        axe?: {
+          run: (
+            context: unknown,
+            options: unknown,
+          ) => Promise<{ violations: AxeViolation[] }>;
+        };
+      }
+    ).axe;
+    if (!axe) throw new Error('axe-core was not injected');
+    const result = await axe.run(document, {
+      runOnly: {
+        type: 'tag',
+        values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+      },
+    });
+    return result.violations.map((violation) => ({
+      id: violation.id,
+      impact: violation.impact,
+      nodes: violation.nodes.length,
+    }));
+  });
+}
+
+async function expectCleanAxe(page: Page, label: string): Promise<void> {
+  const violations = await runAxe(page);
+  expect(
+    violations.filter(
+      (violation) => violation.impact === 'critical' || violation.impact === 'serious',
+    ),
+    label,
+  ).toEqual([]);
+}
 
 // Synthetic values from prisma/fixtures.mjs. CI loads those fixtures into a
 // local PostgreSQL database before this suite; no customer data, real phone
@@ -325,7 +369,7 @@ async function expectNoInjectedPii(
   }
 }
 
-test('HOME-E2E-06: populated carousel is focusable and scrolls with the right arrow', async ({
+test('HOME-E2E-06: populated selection renders as a two-column grid without horizontal scroll', async ({
   page,
 }) => {
   await withConfig(
@@ -334,8 +378,8 @@ test('HOME-E2E-06: populated carousel is focusable and scrolls with the right ar
       selections: { mas_vendidos: [SERUM, CREMA], mas_referenciados: [] },
     },
     async () => {
-      // Two 288px cards overflow a 375px viewport, so keyboard scrolling is
-      // observable without relying on an arbitrary desktop window size.
+      // DD-CAT-03 §6: the selection is a grid, not a snap carousel. Two cards
+      // fit a 375px viewport side by side, so no keyboard scrolling is needed.
       await page.setViewportSize({ width: 375, height: 812 });
       await page.goto('/');
 
@@ -345,33 +389,28 @@ test('HOME-E2E-06: populated carousel is focusable and scrolls with the right ar
       await expect(region).toBeVisible();
       await expect(region.getByRole('heading', { name: 'Más vendidos' })).toBeVisible();
 
-      const list = region.locator('ul[tabindex="0"]');
+      const list = region.locator('ul');
       await expect(list).toHaveCount(1);
-      await list.focus();
-      await expect(list).toBeFocused();
+      await expect(list).toHaveCSS('display', 'grid');
+      const columns = await list.evaluate(
+        (element) => getComputedStyle(element).gridTemplateColumns.split(' ').length,
+      );
+      expect(columns).toBe(2);
 
-      const links = list.getByRole('link', { name: 'Ver producto' });
+      const links = list.getByRole('link', { name: /Ver producto/ });
       await expect(links).toHaveCount(2);
       await expect(links.nth(0)).toHaveAttribute('href', `/productos/${SERUM.slug}`);
       await expect(links.nth(1)).toHaveAttribute('href', `/productos/${CREMA.slug}`);
+      await expect(links.nth(0)).toHaveAttribute('aria-label', `Ver producto: ${SERUM.name}`);
 
       const overflow = await list.evaluate(
         (element) => element.scrollWidth - element.clientWidth,
       );
-      expect(overflow).toBeGreaterThan(0);
-
-      const scrollLeftBefore = await list.evaluate((element) => element.scrollLeft);
-      // Repeat the arrow press so scroll snapping cannot collapse a single
-      // small step back to the first card; every movement comes from the
-      // keyboard, never from a programmatic scrollLeft assignment.
-      for (let press = 0; press < 8; press += 1) {
-        await page.keyboard.press('ArrowRight');
-        const current = await list.evaluate((element) => element.scrollLeft);
-        if (current > scrollLeftBefore) break;
-      }
-      await expect
-        .poll(() => list.evaluate((element) => element.scrollLeft), { timeout: 5_000 })
-        .toBeGreaterThan(scrollLeftBefore);
+      expect(overflow).toBe(0);
+      const pageOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(pageOverflow).toBeLessThanOrEqual(0);
     },
   );
 });
@@ -578,6 +617,67 @@ test('HOME-E2E-59: show_prices_in_home toggles the reference price without a reb
     await getPrisma().product.update({
       where: { slug: SERUM.slug },
       data: { priceLabel: null },
+    });
+  }
+});
+
+test('HOME-E2E-60: the enriched card shows benefit, rating, price, badge and chip in the Home grid', async ({
+  page,
+}) => {
+  await getPrisma().product.update({
+    where: { slug: SERUM.slug },
+    data: {
+      priceLabel: '$ 45.000',
+      benefits: ['Hidrata'],
+      size: '400 ml',
+      skinTypes: ['DRY'],
+      ratingAverage: 4.6,
+      ratingCount: 23,
+      compareAtPrice: '$ 60.000',
+      stockCount: 10,
+      publishedAt: new Date('2026-10-01T10:00:00.000Z'),
+    },
+  });
+
+  try {
+    await withConfig({ ...BASE_CONFIG, show_prices_in_home: true }, async () => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto('/');
+
+      const region = page.getByRole('region', {
+        name: 'Más vendidos, selección de la tienda',
+      });
+      const card = region.locator('article').filter({ hasText: SERUM.name });
+      await expect(card).toBeVisible();
+      await expect(card.getByText('Hidrata')).toBeVisible();
+      await expect(card.getByText('400 ml · Seca')).toBeVisible();
+      await expect(card.getByText('4,6 (23)')).toBeVisible();
+      await expect(card.getByText('$ 45.000')).toBeVisible();
+      await expect(card.getByText('$ 60.000')).toBeVisible();
+      await expect(card.getByText('Oferta')).toBeVisible();
+      await expect(card.getByText('Disponible')).toBeVisible();
+      await expect(card.locator('a')).toHaveAttribute(
+        'aria-label',
+        `Ver producto: ${SERUM.name}`,
+      );
+
+      await page.addScriptTag({ content: axeSource });
+      await expectCleanAxe(page, 'enriched Home card');
+    });
+  } finally {
+    await getPrisma().product.update({
+      where: { slug: SERUM.slug },
+      data: {
+        priceLabel: null,
+        benefits: [],
+        size: null,
+        skinTypes: [],
+        ratingAverage: null,
+        ratingCount: 0,
+        compareAtPrice: null,
+        stockCount: null,
+        publishedAt: null,
+      },
     });
   }
 });

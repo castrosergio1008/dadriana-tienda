@@ -100,8 +100,16 @@ export async function PUT(request: Request, context: RouteContext): Promise<Resp
 
     try {
       await runtime.prisma.$transaction(async (tx) => {
+        // DD-CAT-V2 M6 expand window: legacy rows are anchored by `refKey`
+        // (the slug) and new rows by `productId`. Both must be replaced or the
+        // old `(scope, slot, refKey, position)` rows would collide with the
+        // new ones on save.
         await tx.mediaAssignment.deleteMany({
-          where: { scope: 'PRODUCT', slot: 'PRODUCT_GALLERY', refKey: product.slug },
+          where: {
+            scope: 'PRODUCT',
+            slot: 'PRODUCT_GALLERY',
+            OR: [{ productId: id }, { refKey: product.slug }],
+          },
         });
         for (let index = 0; index < payload.items.length; index += 1) {
           const item = payload.items[index];
@@ -111,6 +119,8 @@ export async function PUT(request: Request, context: RouteContext): Promise<Resp
               mediaId: item.mediaId,
               scope: 'PRODUCT',
               slot: 'PRODUCT_GALLERY',
+              // DD-CAT-V2 M6: the FK comes from the route, never the body.
+              productId: id,
               refKey: product.slug,
               position: index + 1,
               alt: item.alt,
@@ -120,7 +130,7 @@ export async function PUT(request: Request, context: RouteContext): Promise<Resp
         await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
           action: 'product.gallery.save',
           entityType: 'product',
-          entityId: product.slug,
+          entityId: product.id,
           before,
           after: payload.items.map((item, index) => ({
             mediaId: item.mediaId,

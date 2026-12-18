@@ -1,0 +1,11 @@
+-- Align the migration history with the Prisma schema (pre-existing drift).
+--
+-- `init_app_config` created `app_config."updatedAt"` with
+-- `DEFAULT CURRENT_TIMESTAMP`, but the Prisma model maps it as `@updatedAt`,
+-- which Prisma materialises as a TIMESTAMP(3) column WITHOUT a database
+-- default (the client sets the value on every write). `prisma migrate diff`
+-- reports the leftover default as drift. Dropping it makes the schema derived
+-- from the migrations identical to the schema derived from Prisma.
+--
+-- Safe and idempotent: dropping a default that is already absent is a no-op.
+ALTER TABLE "app_config" ALTER COLUMN "updatedAt" DROP DEFAULT;

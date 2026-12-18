@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const prismaMock = vi.hoisted(() => ({
   appConfigFindMany: vi.fn(),
   productFindMany: vi.fn(),
-  mediaAssignmentFindMany: vi.fn(),
+  queryRaw: vi.fn(),
 }));
 
 vi.mock('server-only', () => ({}));
@@ -11,7 +11,7 @@ vi.mock('@prisma/client', () => ({
   PrismaClient: class {
     appConfig = { findMany: prismaMock.appConfigFindMany };
     product = { findMany: prismaMock.productFindMany };
-    mediaAssignment = { findMany: prismaMock.mediaAssignmentFindMany };
+    $queryRaw = prismaMock.queryRaw;
   },
 }));
 
@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   prismaMock.appConfigFindMany.mockReset();
   prismaMock.productFindMany.mockReset();
-  prismaMock.mediaAssignmentFindMany.mockReset();
+  prismaMock.queryRaw.mockReset();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -189,6 +189,7 @@ describe('curated selection resolution against products', () => {
         brand: "D'Adriana",
         image: '/images/crema.jpg',
         availability: 'out_of_stock',
+        badge: 'out_of_stock',
       },
     ]);
     expect(JSON.stringify(content.selections)).not.toContain('priceLabel');
@@ -248,13 +249,12 @@ describe('show_prices_in_home (DD-CAT-02 S2)', () => {
       position,
       alt: null,
       refKey: 'crema-facial',
-      media: {
-        url,
-        mimeType: 'image/jpeg',
-        width: 800,
-        height: 800,
-        bytes: 1000,
-      },
+      productId: null,
+      url,
+      mimeType: 'image/jpeg',
+      width: 800,
+      height: 800,
+      bytes: 1000,
     };
   }
 
@@ -289,7 +289,7 @@ describe('show_prices_in_home (DD-CAT-02 S2)', () => {
         priceLabel: '$ 45.000',
       },
     ]);
-    prismaMock.mediaAssignmentFindMany.mockResolvedValue([
+    prismaMock.queryRaw.mockResolvedValue([
       galleryRow(2, 'https://cdn.example/2.jpg'),
       galleryRow(1, 'https://cdn.example/1.jpg'),
     ]);
@@ -307,7 +307,7 @@ describe('show_prices_in_home (DD-CAT-02 S2)', () => {
         priceLabel: '$ 45.000',
       },
     ]);
-    expect(prismaMock.mediaAssignmentFindMany).toHaveBeenCalledTimes(1);
+    expect(prismaMock.queryRaw).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the DD-CAT-01 path (no price, no gallery read) when the flag is off', async () => {
@@ -345,7 +345,7 @@ describe('show_prices_in_home (DD-CAT-02 S2)', () => {
       },
     ]);
     expect(JSON.stringify(content.selections)).not.toContain('priceLabel');
-    expect(prismaMock.mediaAssignmentFindMany).not.toHaveBeenCalled();
+    expect(prismaMock.queryRaw).not.toHaveBeenCalled();
   });
 
   it('keeps prices and selections when the gallery read fails', async () => {
@@ -369,7 +369,7 @@ describe('show_prices_in_home (DD-CAT-02 S2)', () => {
         priceLabel: '$ 45.000',
       },
     ]);
-    prismaMock.mediaAssignmentFindMany.mockRejectedValue(new Error('boom'));
+    prismaMock.queryRaw.mockRejectedValue(new Error('boom'));
 
     const content = await loadHomeContent();
 
@@ -396,7 +396,7 @@ describe('show_prices_in_home (DD-CAT-02 S2)', () => {
 
     expect(content.showPricesInHome).toBe(true);
     expect(prismaMock.productFindMany).not.toHaveBeenCalled();
-    expect(prismaMock.mediaAssignmentFindMany).not.toHaveBeenCalled();
+    expect(prismaMock.queryRaw).not.toHaveBeenCalled();
   });
 });
 
@@ -556,6 +556,76 @@ describe('curated selections', () => {
       masVendidos: [],
       masReferenciados: [],
     });
+  });
+
+  it('parses the DD-CAT-03 enriched card fields and gates the rating', () => {
+    const content = buildHomeContent({
+      selections: {
+        mas_vendidos: [
+          {
+            slug: 'crema-facial',
+            name: 'Crema facial',
+            brand: "D'Adriana",
+            availability: 'available',
+            benefit: 'Hidrata',
+            presentationLabel: '400 ml · Seca',
+            ratingAverage: 4.6,
+            ratingCount: 12,
+            badge: 'sale',
+            publishedAt: '2026-12-15T10:00:00.000Z',
+            compareAtPrice: '$ 60.000',
+          },
+          {
+            slug: 'pocas-resenas',
+            name: 'Pocas reseñas',
+            availability: 'available',
+            ratingAverage: 5,
+            ratingCount: 2,
+          },
+        ],
+        mas_referenciados: [],
+      },
+    });
+
+    expect(content.selections.masVendidos[0]).toMatchObject({
+      slug: 'crema-facial',
+      benefit: 'Hidrata',
+      presentationLabel: '400 ml · Seca',
+      ratingAverage: 4.6,
+      ratingCount: 12,
+      badge: 'sale',
+      publishedAt: '2026-12-15T10:00:00.000Z',
+      compareAtPrice: '$ 60.000',
+    });
+    expect(content.selections.masVendidos[1]).toMatchObject({ ratingCount: 2 });
+    expect(content.selections.masVendidos[1]).not.toHaveProperty('ratingAverage');
+  });
+
+  it('drops malformed DD-CAT-03 values instead of inventing them', () => {
+    const content = buildHomeContent({
+      selections: {
+        mas_vendidos: [
+          {
+            slug: 'datos-invalidos',
+            name: 'Datos inválidos',
+            availability: 'available',
+            ratingAverage: 9,
+            ratingCount: -1,
+            badge: 'exploding',
+            publishedAt: 'not-a-date',
+            compareAtPrice: '   ',
+          },
+        ],
+        mas_referenciados: [],
+      },
+    });
+
+    const [card] = content.selections.masVendidos;
+    expect(card).not.toHaveProperty('ratingAverage');
+    expect(card).not.toHaveProperty('ratingCount');
+    expect(card).not.toHaveProperty('badge');
+    expect(card).not.toHaveProperty('publishedAt');
+    expect(card).not.toHaveProperty('compareAtPrice');
   });
 
   it('normalizes valid items and drops unsafe or incomplete ones', () => {

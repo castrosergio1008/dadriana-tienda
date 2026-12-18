@@ -50,6 +50,13 @@ describe('buildWhatsappCta', () => {
     expect(neither?.message).toBe('Hola, quiero comprar Crema facial.');
   });
 
+  it('prefers the structured price over the legacy label (DD-CAT-V2 M4)', () => {
+    const cta = buildWhatsappCta(
+      input({ priceCents: 1_234_567_89n, priceLabel: '$ 1.234.567,89' }),
+    );
+    expect(cta?.message).toBe("Hola, quiero comprar Crema facial de D'Adriana ($ 1.234.567,89).");
+  });
+
   it('drops the price when the message exceeds 400 characters', () => {
     const longPrice = `$ ${'9'.repeat(380)}`;
     const cta = buildWhatsappCta(input({ priceLabel: longPrice }));

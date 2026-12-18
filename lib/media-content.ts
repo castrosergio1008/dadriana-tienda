@@ -92,6 +92,8 @@ export type MediaAssignmentInput = {
   position: number;
   refKey: string | null;
   alt: string | null;
+  /** DD-CAT-V2 M6: product gallery anchor (absent for Home). */
+  productId?: string | null;
 };
 
 export type MediaAssignmentDto = {
@@ -99,6 +101,7 @@ export type MediaAssignmentDto = {
   position: number;
   refKey: string | null;
   alt: string | null;
+  productId: string | null;
 };
 
 export type MediaAssignmentRowLike = {
@@ -106,6 +109,7 @@ export type MediaAssignmentRowLike = {
   position: number;
   refKey: string | null;
   alt: string | null;
+  productId?: string | null;
 };
 
 export type MediaRow = {
@@ -220,6 +224,8 @@ export function parseRefKey(slot: MediaSlotValue, value: unknown): string | null
     return HIGHLIGHT_SLUG_SET.has(trimmed) ? trimmed : null;
   }
   if (slot === 'PRODUCT_GALLERY') {
+    // DD-CAT-V2 M6: a gallery key can be the product slug or its UUID.
+    if (isMediaUuid(trimmed)) return trimmed;
     return MEDIA_RULES.productSlugPattern.test(trimmed) ? trimmed : null;
   }
   if (trimmed.length > MEDIA_RULES.maxRefKeyLength) return null;
@@ -328,6 +334,7 @@ export function toAssignmentDto(row: MediaAssignmentRowLike): MediaAssignmentDto
     position: row.position,
     refKey: row.refKey,
     alt: row.alt,
+    productId: row.productId ?? null,
   };
 }
 
