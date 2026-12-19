@@ -50,6 +50,27 @@ export type HomeAssignmentsResponse = {
   assignments: HomeAssignment[];
 };
 
+export type HomeSelectionEntry = { slug: string };
+
+export type HomeSelectionsDto = {
+  masVendidos: HomeSelectionEntry[];
+  masReferenciados: HomeSelectionEntry[];
+};
+
+export type HomeSelectionProductDto = {
+  slug: string;
+  name: string;
+  brandName: string | null;
+  published: boolean;
+  available: boolean;
+};
+
+export type HomeSelectionsResponse = {
+  selections: HomeSelectionsDto;
+  showPricesInHome: boolean;
+  products: HomeSelectionProductDto[];
+};
+
 // --- DD-CAT-01 product catalog contract -------------------------------------
 
 /** One ordered product gallery image. Never exposes `storageKey`. */
@@ -223,6 +244,7 @@ export const ADMIN_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   INVALID_ALT: 'El texto alternativo no es válido.',
   INVALID_MEDIA_ID: 'El identificador del medio no es válido.',
   INVALID_ASSIGNMENTS: 'Las asignaciones no son válidas.',
+  INVALID_SELECTIONS: 'La selección de productos no es válida.',
   INVALID_PRODUCT: 'Los datos del producto no son válidos.',
   INVALID_SLUG: 'El slug no es válido.',
   SLUG_CONFLICT: 'Ya existe un producto con ese slug.',
