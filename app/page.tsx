@@ -47,7 +47,14 @@ export default async function HomePage() {
         }
         heroCopy={<HeroCopy hero={content.hero} tone="on-light" />}
       >
-        <PrototypeHighlights items={media.highlights} />
+        <PrototypeHighlights
+          items={
+            content.selections.masVendidos.length > 0
+              ? content.selections.masVendidos
+              : media.highlights
+          }
+          showPrice={content.showPricesInHome}
+        />
         <EditorialBanner banners={media.banners} />
         <CategoryCards navigation={content.navigation} />
 

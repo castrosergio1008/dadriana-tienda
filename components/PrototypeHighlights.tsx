@@ -1,10 +1,15 @@
 import type { HomeMediaHighlight } from '@/lib/home-media';
+import type { ProductCardData } from '@/lib/home-content';
 import { PROTOTYPE_HIGHLIGHTS } from '@/lib/prototype-highlights';
 import { ProductCard } from './ProductCard';
 
+type HighlightItem = HomeMediaHighlight | ProductCardData;
+
 type PrototypeHighlightsProps = {
   /** Active-source highlights; defaults to the approved local manifest. */
-  items?: readonly HomeMediaHighlight[];
+  items?: readonly HighlightItem[];
+  /** DD-CAT-02 S2: forwarded from `app_config.show_prices_in_home`. */
+  showPrice?: boolean;
 };
 
 // Local fallback keeps the exact pre-F2 facts and alt text. The active source
@@ -42,8 +47,9 @@ function Chevron({ direction }: { direction: 'left' | 'right' }) {
 }
 
 // Server component: fragment anchors and native scroll snap only (DD-HOME-20 §4.4).
-export function PrototypeHighlights({ items = LOCAL_HIGHLIGHTS }: PrototypeHighlightsProps) {
+export function PrototypeHighlights({ items = LOCAL_HIGHLIGHTS, showPrice }: PrototypeHighlightsProps) {
   const highlights = items;
+  if (highlights.length === 0) return null;
   const firstHighlight = highlights[0];
   const lastHighlight = highlights[highlights.length - 1];
 
@@ -92,13 +98,10 @@ export function PrototypeHighlights({ items = LOCAL_HIGHLIGHTS }: PrototypeHighl
             >
               <ProductCard
                 product={{
-                  slug: highlight.slug,
-                  name: highlight.name,
-                  brand: highlight.brand,
-                  image: highlight.image,
-                  alt: highlight.alt,
                   linkLabel: `Ver ficha de ${highlight.name}`,
+                  ...highlight,
                 }}
+                showPrice={showPrice}
               />
             </li>
           ))}
