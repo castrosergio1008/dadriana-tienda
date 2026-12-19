@@ -1260,9 +1260,9 @@ export function resolveSelections(
         continue;
       }
       const configuredImage = isRecord(item) ? parseLocalImagePath(item.image) : null;
-      // With the flag on the gallery cover wins; the configured image remains
-      // a graceful fallback when the product has no gallery yet.
-      const galleryImage = includePrice ? coverImageUrl(options.galleries?.get(slug)) : null;
+      // Gallery cover wins; configured image is a graceful fallback when the
+      // product has no gallery yet.
+      const galleryImage = coverImageUrl(options.galleries?.get(slug));
       const image = galleryImage ?? configuredImage;
       resolved.push(
         buildProductCardData({

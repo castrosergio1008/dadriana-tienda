@@ -310,7 +310,7 @@ describe('show_prices_in_home (DD-CAT-02 S2)', () => {
     expect(prismaMock.queryRaw).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the DD-CAT-01 path (no price, no gallery read) when the flag is off', async () => {
+  it('keeps prices hidden when the flag is off but still loads gallery covers for images', async () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://synthetic-only');
     prismaMock.appConfigFindMany.mockResolvedValue([
       {
@@ -331,6 +331,7 @@ describe('show_prices_in_home (DD-CAT-02 S2)', () => {
         priceLabel: '$ 45.000',
       },
     ]);
+    prismaMock.queryRaw.mockResolvedValue([]);
 
     const content = await loadHomeContent();
 
@@ -345,7 +346,7 @@ describe('show_prices_in_home (DD-CAT-02 S2)', () => {
       },
     ]);
     expect(JSON.stringify(content.selections)).not.toContain('priceLabel');
-    expect(prismaMock.queryRaw).not.toHaveBeenCalled();
+    expect(prismaMock.queryRaw).toHaveBeenCalledTimes(1);
   });
 
   it('keeps prices and selections when the gallery read fails', async () => {

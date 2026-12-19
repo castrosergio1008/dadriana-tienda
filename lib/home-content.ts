@@ -398,20 +398,17 @@ export async function loadHomeContent(): Promise<HomeContent> {
   if (hasSelectableSlug(config.selections)) {
     try {
       const catalog = await loadPublishedCatalog(getPrismaClient());
-      // DD-CAT-02 S2: the gallery cover is read only when the price flag is
-      // active, keeping the off path at the DD-CAT-01 query budget.
+      // Load gallery covers so selection cards can show product images.
+      // The price block stays gated separately by `showPricesInHome`.
       let galleries: ReadonlyMap<string, readonly GalleryRow[]> = new Map();
-      if (content.showPricesInHome) {
-        try {
-          galleries = await loadProductGalleries(
-            getPrismaClient(),
-            collectSelectableSlugs(config.selections),
-          );
-        } catch (error) {
-          // Prices are still useful without covers; the selection itself is
-          // never discarded because an image read failed.
-          logDegradation('gallery_read_failed', requestId, safeErrorType(error));
-        }
+      try {
+        galleries = await loadProductGalleries(
+          getPrismaClient(),
+          collectSelectableSlugs(config.selections),
+        );
+      } catch (error) {
+        // A failed image read must not discard the resolved selection.
+        logDegradation('gallery_read_failed', requestId, safeErrorType(error));
       }
       content.selections = resolveSelections(config.selections, catalog, {
         requestId,
