@@ -110,8 +110,18 @@ const ENSURE_APP_CONFIG_TABLE = `
 
 // DD-CAT-01: the Home resolves curated slugs against `products`, so the
 // synthetic catalog rows must exist even when the suite runs without
-// `prisma migrate deploy`.
+// `prisma migrate deploy`. The mirror keeps the columns the current Prisma
+// client selects (catalog v2: price/brandId/facets/variants metadata) so the
+// upsert does not fail with P2022 on a stale inline schema.
 const ENSURE_PRODUCTS_TABLE = `
+  DO $$ BEGIN
+    CREATE TYPE "SkinType" AS ENUM ('NORMAL', 'DRY', 'OILY', 'MIXED', 'SENSITIVE', 'MATURE');
+  EXCEPTION WHEN duplicate_object THEN NULL;
+  END $$;
+  DO $$ BEGIN
+    CREATE TYPE "UsageType" AS ENUM ('DAY', 'NIGHT', 'DAILY');
+  EXCEPTION WHEN duplicate_object THEN NULL;
+  END $$;
   CREATE TABLE IF NOT EXISTS "products" (
     "id" UUID NOT NULL,
     "slug" VARCHAR(180) NOT NULL,
@@ -120,12 +130,27 @@ const ENSURE_PRODUCTS_TABLE = `
     "shortDescription" VARCHAR(400),
     "description" TEXT,
     "howToUse" TEXT,
+    "instructions" TEXT,
+    "precautions" TEXT,
+    "benefits" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+    "size" VARCHAR(40),
+    "skinTypes" "SkinType"[] NOT NULL DEFAULT ARRAY[]::"SkinType"[],
+    "usageTypes" "UsageType"[] NOT NULL DEFAULT ARRAY[]::"UsageType"[],
     "ingredients" TEXT,
     "priceLabel" VARCHAR(60),
+    "priceCents" BIGINT,
+    "currency" CHAR(3) NOT NULL DEFAULT 'COP',
+    "taxRateBp" INTEGER NOT NULL DEFAULT 1900,
+    "publishedAt" TIMESTAMP(3),
     "available" BOOLEAN NOT NULL DEFAULT true,
     "published" BOOLEAN NOT NULL DEFAULT false,
     "seoTitle" VARCHAR(200),
     "seoDescription" VARCHAR(400),
+    "brandId" UUID,
+    "ratingAverage" DOUBLE PRECISION,
+    "ratingCount" INTEGER NOT NULL DEFAULT 0,
+    "compareAtPrice" VARCHAR(60),
+    "stockCount" INTEGER,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "deletedAt" TIMESTAMP(3),
@@ -199,10 +224,34 @@ async function audited<T>(label: string, operation: () => Promise<T>): Promise<T
 }
 
 function sqlStatements(sql: string): string[] {
-  return sql
-    .split(';')
-    .map((statement) => statement.trim())
-    .filter((statement) => statement.length > 0);
+  const statements: string[] = [];
+  let current = '';
+  let inDollarQuote = false;
+
+  for (let i = 0; i < sql.length; i += 1) {
+    const char = sql[i];
+    const next = sql[i + 1];
+
+    if (char === '$' && next === '$') {
+      inDollarQuote = !inDollarQuote;
+      current += '$$';
+      i += 1;
+      continue;
+    }
+
+    if (char === ';' && !inDollarQuote) {
+      const statement = current.trim();
+      if (statement.length > 0) statements.push(statement);
+      current = '';
+      continue;
+    }
+
+    current += char;
+  }
+
+  const tail = current.trim();
+  if (tail.length > 0) statements.push(tail);
+  return statements;
 }
 
 test.beforeAll(async () => {
