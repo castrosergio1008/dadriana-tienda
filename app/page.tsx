@@ -58,16 +58,6 @@ export default async function HomePage() {
         <EditorialBanner banners={media.banners} />
         <CategoryCards navigation={content.navigation} />
 
-        <SectionFrame visible={content.selections.masVendidos.length > 0}>
-          <CuratedCarousel
-            id="mas-vendidos"
-            title="Más vendidos"
-            label="Más vendidos, selección de la tienda"
-            items={content.selections.masVendidos}
-            showPrice={content.showPricesInHome}
-          />
-        </SectionFrame>
-
         <SectionFrame visible={content.selections.masReferenciados.length > 0}>
           <CuratedCarousel
             id="mas-referenciados"
