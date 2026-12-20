@@ -138,46 +138,25 @@ test('HOME-E2E-20: six factual cards are always visible in the approved order @s
 });
 
 for (const width of [375, 768, 1440]) {
-  test(`HOME-E2E-21: anchors focus their card and move the row at ${width}px`, async ({
+  test(`HOME-E2E-21: row auto-advances without manual controls at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
 
     const region = highlightsRegion(page);
-    const nav = region.getByRole('navigation', { name: NAV_NAME });
     const list = region.locator('ul[tabindex="0"]');
-    await expect(nav.getByRole('link')).toHaveCount(2);
+    await expect(region.getByRole('navigation', { name: NAV_NAME })).toHaveCount(0);
     expect(
       await list.evaluate((element) => element.scrollWidth - element.clientWidth),
     ).toBeGreaterThan(0);
 
-    const item = (index: number): Locator => region.locator(`li#destacado-${index}`);
     const initialScroll = await rowScrollLeft(list);
-
-    const lastAnchor = nav.getByRole('link', {
-      name: `Ir al último producto destacado: ${HIGHLIGHTS[5].name}`,
-    });
-    await lastAnchor.focus();
-    await page.keyboard.press('Enter');
-    await expect(item(6)).toBeFocused();
     await expect
-      .poll(() => rowScrollLeft(list), { timeout: 5_000 })
+      .poll(() => rowScrollLeft(list), { timeout: 7_000 })
       .toBeGreaterThan(initialScroll);
-    const scrollAtLast = await rowScrollLeft(list);
 
-    const firstAnchor = nav.getByRole('link', {
-      name: `Ir al primer producto destacado: ${HIGHLIGHTS[0].name}`,
-    });
-    await firstAnchor.focus();
-    await page.keyboard.press('Enter');
-    await expect(item(1)).toBeFocused();
-    // The row keeps the approved px-1 gutter, so the first snap position is
-    // ~4px rather than exactly 0. Compare against the measured last position
-    // instead of the theoretical maximum, which could pass after a 1px shift.
-    await expect.poll(() => rowScrollLeft(list), { timeout: 5_000 }).toBeLessThanOrEqual(8);
-    expect(scrollAtLast).toBeGreaterThan(8);
-
+    const item = (index: number): Locator => region.locator(`li#destacado-${index}`);
     await item(3).evaluate((element) =>
       element.scrollIntoView({ block: 'nearest', inline: 'center' }),
     );
@@ -252,24 +231,18 @@ test('HOME-E2E-22: the focusable row scrolls with arrow keys and has no carousel
 test.describe('HOME-E2E-23 (reduced motion)', () => {
   test.use({ reducedMotion: 'reduce' });
 
-  test('HOME-E2E-23: reduced motion keeps the anchor jump unanimated and instant', async ({
+  test('HOME-E2E-23: reduced motion disables auto-advance and keeps motion off', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto('/');
 
     const styles = await page.evaluate(() => {
-      const controls = Array.from(
-        document.querySelectorAll(
-          'nav[aria-label="Navegación de productos destacados"] a',
-        ),
-      );
       const cards = Array.from(document.querySelectorAll('li[id^="destacado-"] article'));
-      const elements = [...controls, ...cards];
       return {
         scrollBehavior: getComputedStyle(document.documentElement).scrollBehavior,
-        transitions: elements.map((element) => getComputedStyle(element).transitionDuration),
-        animations: elements.map((element) => getComputedStyle(element).animationName),
+        transitions: cards.map((element) => getComputedStyle(element).transitionDuration),
+        animations: cards.map((element) => getComputedStyle(element).animationName),
       };
     });
     expect(styles.scrollBehavior).toBe('auto');
@@ -277,16 +250,11 @@ test.describe('HOME-E2E-23 (reduced motion)', () => {
     expect(styles.animations.every((value) => value === 'none')).toBe(true);
 
     const region = highlightsRegion(page);
-    const nav = region.getByRole('navigation', { name: NAV_NAME });
-    const lastAnchor = nav.getByRole('link', {
-      name: `Ir al último producto destacado: ${HIGHLIGHTS[5].name}`,
-    });
-    await lastAnchor.focus();
-    await page.keyboard.press('Enter');
-    await expect(region.locator('li#destacado-6')).toBeFocused();
-    await expect
-      .poll(() => rowScrollLeft(region.locator('ul[tabindex="0"]')), { timeout: 1_500 })
-      .toBeGreaterThan(0);
+    await expect(region.getByRole('navigation', { name: NAV_NAME })).toHaveCount(0);
+    const list = region.locator('ul[tabindex="0"]');
+    const initialScroll = await rowScrollLeft(list);
+    await page.waitForTimeout(4_500);
+    expect(await rowScrollLeft(list)).toBe(initialScroll);
   });
 });
 

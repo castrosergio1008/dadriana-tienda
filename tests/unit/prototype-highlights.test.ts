@@ -97,18 +97,20 @@ describe('prototype highlights (DD-HOME-20)', () => {
   });
 });
 
-describe('PrototypeHighlights chevrons (visual regression)', () => {
+describe('PrototypeHighlights carousel behavior', () => {
   const componentSource = readFileSync(
     join(process.cwd(), 'components/PrototypeHighlights.tsx'),
     'utf8',
   );
 
-  it('keeps the approved left and right chevron paths', () => {
-    expect(componentSource).toContain('<path d="m15 18-6-6 6-6" />');
-    expect(componentSource).toContain('<path d="m9 18l6-6-6-6" />');
+  it('removes manual chevron controls and keeps auto-advance', () => {
+    expect(componentSource).not.toContain('Navegación de productos destacados');
+    expect(componentSource).not.toContain('<path d="m15 18-6-6 6-6" />');
+    expect(componentSource).toContain('setInterval');
+    expect(componentSource).toContain('4000');
   });
 
-  it('never reintroduces the mirrored right chevron', () => {
-    expect(componentSource).not.toContain('m9 18-6-6-6 6');
+  it('respects reduced motion preference', () => {
+    expect(componentSource).toContain("prefers-reduced-motion: reduce");
   });
 });
