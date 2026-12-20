@@ -117,7 +117,7 @@ export function ProductCard({ product, showPrice = false }: ProductCardProps) {
     );
 
   return (
-    <article className="relative flex h-full w-full flex-col overflow-hidden rounded-card border border-surface-alt bg-white shadow-soft transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(18,63,51,0.12)]">
+    <article className="group relative flex h-full w-full flex-col overflow-hidden rounded-card border border-surface-alt bg-white shadow-soft transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(18,63,51,0.12)]">
       {imageSource ? (
         <div className="relative aspect-square w-full overflow-hidden bg-surface-alt">
           <Image
@@ -149,7 +149,7 @@ export function ProductCard({ product, showPrice = false }: ProductCardProps) {
         )
       )}
 
-      <div className="flex flex-1 flex-col gap-2 p-5">
+      <div className="flex flex-1 flex-col gap-2 p-4">
         {product.brand ? (
           <p className="text-xs font-semibold tracking-[0.06em] text-primary">
             {product.brand}
@@ -198,16 +198,22 @@ export function ProductCard({ product, showPrice = false }: ProductCardProps) {
         ) : null}
 
         {/*
-          DD-CAT-03 §6: stretched link. One focus stop for the whole card; the
-          `::after` overlay is the hit area, so the card body is clickable too.
+          Stretched link keeps the whole card clickable to the PDP without a
+          visible "Ver ficha" label. The visual CTA below is decorative for now.
         */}
         <a
           href={`/productos/${product.slug}`}
           aria-label={`${linkLabel}: ${product.name}`}
-          className="mt-auto pt-4 font-semibold text-primary underline decoration-accent/60 underline-offset-4 after:absolute after:inset-0 after:content-['']"
+          className="after:absolute after:inset-0 after:content-['']"
         >
-          {linkLabel}
+          <span className="sr-only">{linkLabel}</span>
         </a>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none mt-auto w-full rounded-small border border-accent/40 bg-surface-alt px-4 py-2.5 text-center text-sm font-semibold text-ink transition-colors duration-200 group-hover:bg-accent"
+        >
+          Agregar a mi bolsa
+        </div>
       </div>
     </article>
   );
