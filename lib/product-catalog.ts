@@ -145,6 +145,10 @@ export type ProductCardData = {
   benefit?: string;
   /** `size · skin types`, using whatever exists. */
   presentationLabel?: string;
+  /** Product quantity/size (e.g. "400 ml"), shown before skin type on the card. */
+  size?: string;
+  /** Localized skin type label(s) (e.g. "Mixta, Grasa"). */
+  skinTypeLabel?: string;
   ratingAverage?: number;
   ratingCount?: number;
   badge?: ProductCardBadge | null;
@@ -1011,6 +1015,11 @@ export function buildProductCardData(source: ProductCardSource): ProductCardData
   const benefit =
     source.benefits?.find((item) => hasText(item)) ??
     (hasText(source.shortDescription) ? source.shortDescription.trim() : null);
+  const size = hasText(source.size) ? source.size.trim() : null;
+  const skinLabels = (source.skinTypes ?? []).flatMap((value) =>
+    value in SKIN_TYPE_LABELS ? [SKIN_TYPE_LABELS[value]] : [],
+  );
+  const skinTypeLabel = skinLabels.length > 0 ? skinLabels.join(', ') : null;
   const presentationLabel = buildPresentationLabel({
     size: source.size ?? null,
     skinTypes: source.skinTypes ?? null,
@@ -1049,6 +1058,8 @@ export function buildProductCardData(source: ProductCardSource): ProductCardData
     })(),
     ...(benefit === null ? {} : { benefit }),
     ...(presentationLabel === null ? {} : { presentationLabel }),
+    ...(size === null ? {} : { size }),
+    ...(skinTypeLabel === null ? {} : { skinTypeLabel }),
     ...(ratingAverage === null ? {} : { ratingAverage }),
     ...(ratingCount === null ? {} : { ratingCount }),
     ...(badge === null ? {} : { badge }),

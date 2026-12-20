@@ -16,6 +16,8 @@ export type ProductCardDisplay = Pick<ProductCardData, 'slug' | 'name'> &
       | 'availability'
       | 'benefit'
       | 'presentationLabel'
+      | 'size'
+      | 'skinTypeLabel'
       | 'ratingAverage'
       | 'ratingCount'
       | 'badge'
@@ -174,18 +176,25 @@ export function ProductCard({ product, showPrice = false }: ProductCardProps) {
             </span>
           </p>
         ) : null}
+        {product.size ? (
+          <p className="text-sm text-ink/75">{product.size}</p>
+        ) : !product.skinTypeLabel && product.presentationLabel ? (
+          <p className="text-sm text-ink/75">{product.presentationLabel}</p>
+        ) : null}
+        {product.skinTypeLabel ? (
+          <p className="text-sm text-ink/75">{product.skinTypeLabel}</p>
+        ) : null}
         {showPrice && product.priceLabel ? (
-          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-lg font-semibold text-ink">{product.priceLabel}</span>
+          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+            <span className="inline-flex rounded-small bg-accent px-3 py-1 text-lg font-semibold text-ink">
+              {product.priceLabel}
+            </span>
             {product.compareAtPrice ? (
               <span className="text-sm text-ink/75 line-through">
                 {product.compareAtPrice}
               </span>
             ) : null}
           </p>
-        ) : null}
-        {product.presentationLabel ? (
-          <p className="text-sm text-ink/75">{product.presentationLabel}</p>
         ) : null}
 
         {/*

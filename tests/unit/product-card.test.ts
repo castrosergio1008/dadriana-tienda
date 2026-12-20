@@ -99,6 +99,8 @@ describe('buildProductCardData', () => {
       priceLabel: '$ 45.000',
       benefit: 'Hidrata',
       presentationLabel: '400 ml · Seca',
+      size: '400 ml',
+      skinTypeLabel: 'Seca',
       ratingAverage: 4.6,
       ratingCount: 12,
       badge: 'sale',

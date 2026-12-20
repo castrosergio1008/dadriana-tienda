@@ -290,6 +290,8 @@ function parseProduct(value: unknown): ProductCardData | null {
   const priceLabel = readNonEmptyString(record.priceLabel, 100);
   const benefit = readNonEmptyString(record.benefit, 200);
   const presentationLabel = readNonEmptyString(record.presentationLabel, 200);
+  const size = readNonEmptyString(record.size, 200);
+  const skinTypeLabel = readNonEmptyString(record.skinTypeLabel, 200);
   const compareAtPrice = readNonEmptyString(record.compareAtPrice, 100);
   const publishedAt = parseCardPublishedAt(record.publishedAt);
   const rating = visibleCardRating(
@@ -302,6 +304,8 @@ function parseProduct(value: unknown): ProductCardData | null {
   if (priceLabel !== null) product.priceLabel = priceLabel;
   if (benefit !== null) product.benefit = benefit;
   if (presentationLabel !== null) product.presentationLabel = presentationLabel;
+  if (size !== null) product.size = size;
+  if (skinTypeLabel !== null) product.skinTypeLabel = skinTypeLabel;
   if (compareAtPrice !== null) product.compareAtPrice = compareAtPrice;
   if (publishedAt !== null) product.publishedAt = publishedAt;
   if (badge !== null) product.badge = badge;
