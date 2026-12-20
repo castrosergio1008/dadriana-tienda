@@ -149,7 +149,7 @@ export function ProductCard({ product, showPrice = false }: ProductCardProps) {
 
       <div className="flex flex-1 flex-col gap-2 p-5">
         {product.brand ? (
-          <p className="text-xs font-semibold uppercase tracking-[0.06em] text-primary">
+          <p className="text-xs font-semibold tracking-[0.06em] text-primary">
             {product.brand}
           </p>
         ) : null}

@@ -293,7 +293,7 @@ export default async function ProductoPage({ params }: PageParams) {
 
         <div className="grid content-start gap-5">
           <div className="grid gap-2">
-            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-primary">
+            <p className="text-xs font-semibold tracking-[0.06em] text-primary">
               {brandName}
             </p>
             <h1 className="font-[family-name:var(--font-serif)] text-4xl leading-tight text-ink md:text-5xl">
