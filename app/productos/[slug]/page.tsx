@@ -14,7 +14,7 @@ import {
   type ProductPageData,
 } from '@/lib/product-catalog';
 import { SKIN_TYPE_LABELS, USAGE_TYPE_LABELS } from '@/lib/product-labels';
-import { formatPriceCents } from '@/lib/price-format';
+import { resolveDisplayPrice } from '@/lib/price-format';
 import {
   buildProductJsonLd,
   buildProductMetadata,
@@ -187,8 +187,7 @@ export default async function ProductoPage({ params }: PageParams) {
   // serializable; parse it back to bigint so formatting never loses precision
   // above 2^53.
   const priceCents = product.priceCents === null ? null : BigInt(product.priceCents);
-  const displayPrice =
-    priceCents === null ? product.priceLabel : formatPriceCents(priceCents, product.currency);
+  const displayPrice = resolveDisplayPrice(priceCents, product.priceLabel, product.currency);
   const defaultVariant = product.variants.find((variant) => variant.isDefault);
   const defaultPresentation = defaultVariant?.presentation ?? null;
   const presentation =

@@ -13,6 +13,15 @@ export function formatPriceCents(cents: bigint | number, currency = 'COP'): stri
   return `${symbol} ${grouped}${decimalPart}`;
 }
 
+export function ensurePesoSign(label: string, currency = 'COP'): string {
+  const trimmed = label.trim();
+  if (trimmed.length === 0) return trimmed;
+  if (currency !== 'COP') return trimmed;
+  // Already has a currency marker.
+  if (trimmed.startsWith('$') || /^cop\b/i.test(trimmed)) return trimmed;
+  return `$ ${trimmed}`;
+}
+
 /** DD-CAT-V2 M4: structured price wins; the legacy label is the fallback. */
 export function resolveDisplayPrice(
   priceCents: bigint | number | null | undefined,
@@ -22,7 +31,9 @@ export function resolveDisplayPrice(
   if (priceCents !== null && priceCents !== undefined) {
     return formatPriceCents(priceCents, currency);
   }
-  if (priceLabel !== null && priceLabel.trim().length > 0) return priceLabel;
+  if (priceLabel !== null && priceLabel.trim().length > 0) {
+    return ensurePesoSign(priceLabel, currency);
+  }
   return null;
 }
 

@@ -17,7 +17,7 @@ import type {
   UsageTypeValue,
 } from './admin-api';
 import { SKIN_TYPE_VALUES, USAGE_TYPE_VALUES } from './admin-api';
-import { parsePriceLabelToCents, resolveDisplayPrice } from './price-format';
+import { ensurePesoSign, parsePriceLabelToCents, resolveDisplayPrice } from './price-format';
 
 export type { ProductAttributeValueDto, PublicVariantDto };
 export { formatPriceCents, parsePriceLabelToCents, resolveDisplayPrice } from './price-format';
@@ -1064,7 +1064,9 @@ export function buildProductCardData(source: ProductCardSource): ProductCardData
     ...(ratingCount === null ? {} : { ratingCount }),
     ...(badge === null ? {} : { badge }),
     ...(publishedAt === null ? {} : { publishedAt: publishedAt.toISOString() }),
-    ...(hasText(source.compareAtPrice) ? { compareAtPrice: source.compareAtPrice.trim() } : {}),
+    ...(hasText(source.compareAtPrice)
+      ? { compareAtPrice: ensurePesoSign(source.compareAtPrice.trim()) }
+      : {}),
   };
 }
 

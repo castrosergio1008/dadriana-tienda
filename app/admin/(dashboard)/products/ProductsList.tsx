@@ -12,7 +12,7 @@ import {
   type ProductListResponse,
 } from '@/lib/admin-api';
 import type { ProductListStatus } from '@/lib/product-pagination';
-import { formatPriceCents } from '@/lib/price-format';
+import { formatPriceCents, resolveDisplayPrice } from '@/lib/price-format';
 
 const PAGE_LIMIT = 50;
 
@@ -42,7 +42,7 @@ function displayPrice(product: ProductDto): string {
     // BigInt, never Number: prices above 2^53 cents would lose precision.
     return formatPriceCents(BigInt(product.priceCents), product.currency ?? 'COP');
   }
-  return product.priceLabel ?? '—';
+  return resolveDisplayPrice(null, product.priceLabel, product.currency ?? 'COP') ?? '—';
 }
 
 export function ProductsList() {
