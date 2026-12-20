@@ -186,7 +186,7 @@ export function ProductCard({ product, showPrice = false }: ProductCardProps) {
         ) : null}
         {showPrice && product.priceLabel ? (
           <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-            <span className="inline-flex rounded-small bg-accent px-3 py-1 text-lg font-semibold text-ink">
+            <span className="text-lg font-semibold text-ink">
               {product.priceLabel}
             </span>
             {product.compareAtPrice ? (
@@ -208,12 +208,26 @@ export function ProductCard({ product, showPrice = false }: ProductCardProps) {
         >
           <span className="sr-only">{linkLabel}</span>
         </a>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none mt-auto w-full rounded-small border border-accent/40 bg-surface-alt px-4 py-2.5 text-center text-sm font-semibold text-ink transition-colors duration-200 group-hover:bg-accent"
+        <button
+          type="button"
+          className="relative z-10 mt-auto inline-flex w-full items-center justify-center gap-2 rounded-small border border-accent/40 bg-surface-alt px-4 py-2.5 text-sm font-semibold text-ink transition-colors duration-200 hover:bg-accent"
         >
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-4 w-4"
+          >
+            <path d="M6 8V6a6 6 0 1 1 12 0v2" />
+            <path d="M3 8h18l-1 13H4L3 8Z" />
+          </svg>
           Agregar a mi bolsa
-        </div>
+        </button>
       </div>
     </article>
   );
