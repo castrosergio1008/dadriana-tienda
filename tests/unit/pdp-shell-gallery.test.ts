@@ -55,6 +55,8 @@ const layoutSource = readSource('app/(storefront)/layout.tsx');
 const gallerySource = readSource('app/(storefront)/productos/[slug]/ProductGallery.tsx');
 const rootLayoutSource = readSource('app/layout.tsx');
 const skipLinkSource = readSource('components/SkipLink.tsx');
+const productCardSource = readSource('components/ProductCard.tsx');
+const addToBagButtonSource = readSource('components/AddToBagButton.tsx');
 
 const storefrontPages = [
   'app/(storefront)/productos/[slug]/page.tsx',
@@ -154,6 +156,33 @@ describe('source guards (DD-PDP-COLLAGE-SHELL)', () => {
     for (const page of storefrontPages) {
       expect(readSource(page), `${page} must provide id="main"`).toContain('id="main"');
     }
+  });
+});
+
+describe('AddToBagButton PDP/card integration', () => {
+  it('keeps a shared AddToBagButton component with the bag CTA markup', () => {
+    expect(existsSync(join(process.cwd(), 'components/AddToBagButton.tsx'))).toBe(true);
+    expect(addToBagButtonSource).toContain('Agregar a mi bolsa');
+    expect(addToBagButtonSource).toContain('type="button"');
+    expect(addToBagButtonSource).toContain('<svg');
+    expect(addToBagButtonSource).toContain('M6 8V6a6 6 0 1 1 12 0v2');
+    expect(addToBagButtonSource).toContain('M3 8h18l-1 13H4L3 8Z');
+  });
+
+  it('reuses AddToBagButton in ProductCard and the PDP', () => {
+    expect(productCardSource).toContain("import { AddToBagButton } from '@/components/AddToBagButton';");
+    expect(productCardSource).toContain('<AddToBagButton />');
+    expect(pdpSource).toContain("import { AddToBagButton } from '@/components/AddToBagButton';");
+    expect(pdpSource).toContain('<AddToBagButton />');
+  });
+
+  it('renders AddToBagButton after the Uso detail in the PDP', () => {
+    const usoIndex = pdpSource.indexOf('Uso:');
+    const buttonIndex = pdpSource.indexOf('<AddToBagButton />');
+
+    expect(usoIndex).toBeGreaterThan(-1);
+    expect(buttonIndex).toBeGreaterThan(-1);
+    expect(buttonIndex).toBeGreaterThan(usoIndex);
   });
 });
 

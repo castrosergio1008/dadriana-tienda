@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 
+import { AddToBagButton } from '@/components/AddToBagButton';
 import { ProductCard } from '@/components/ProductCard';
 import { ReviewStars } from '@/components/ReviewStars';
 import { trackPdpView, logWhatsappCtaUnavailable } from '@/lib/analytics-events';
@@ -314,6 +315,8 @@ export default async function ProductoPage({ params }: PageParams) {
               ) : null}
             </dl>
           ) : null}
+
+          <AddToBagButton />
 
           {cta !== null ? (
             <div>
