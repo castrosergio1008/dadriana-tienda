@@ -24,6 +24,7 @@ import { SITE_URL } from '@/lib/site-metadata';
 import { buildWhatsappCta } from '@/lib/whatsapp-cta';
 
 import { ProductGallery } from './ProductGallery';
+import { ProductInfoTabs, type ProductInfoTab } from './ProductInfoTabs';
 import { ReviewEmptyCta } from './ReviewEmptyCta';
 import { ReviewForm } from './ReviewForm';
 import { WhatsAppOrderCta } from './WhatsAppOrderCta';
@@ -250,6 +251,48 @@ export default async function ProductoPage({ params }: PageParams) {
 
   // The PDP cross-sell keeps prices visible; the Home gates them behind
   // `show_prices_in_home`, so `showPrice` is passed explicitly below.
+  const infoTabs: ProductInfoTab[] = [];
+  if (product.benefits.length > 0) {
+    infoTabs.push({
+      id: 'benefits',
+      label: 'Beneficios',
+      kind: 'list',
+      items: product.benefits,
+    });
+  }
+  if (product.description !== null && product.description.trim().length > 0) {
+    infoTabs.push({
+      id: 'description',
+      label: 'Descripción',
+      kind: 'text',
+      text: product.description,
+    });
+  }
+  if (product.instructions !== null && product.instructions.trim().length > 0) {
+    infoTabs.push({
+      id: 'instructions',
+      label: 'Indicaciones de uso',
+      kind: 'text',
+      text: product.instructions,
+    });
+  }
+  if (product.ingredients !== null && product.ingredients.trim().length > 0) {
+    infoTabs.push({
+      id: 'ingredients',
+      label: 'Ingredientes',
+      kind: 'text',
+      text: product.ingredients,
+    });
+  }
+  if (product.precautions !== null && product.precautions.trim().length > 0) {
+    infoTabs.push({
+      id: 'precautions',
+      label: 'Precauciones',
+      kind: 'note',
+      text: product.precautions,
+    });
+  }
+
   return (
     <main
       id="main"
@@ -335,82 +378,7 @@ export default async function ProductoPage({ params }: PageParams) {
         </div>
       </div>
 
-      {product.benefits.length > 0 ? (
-        <section aria-labelledby="benefits-title" className="mt-12 grid gap-4">
-          <h2
-            id="benefits-title"
-            className="font-[family-name:var(--font-serif)] text-2xl text-ink"
-          >
-            Beneficios
-          </h2>
-          <ul className="grid list-none gap-2 sm:grid-cols-2">
-            {product.benefits.map((benefit) => (
-              <li
-                key={benefit}
-                className="rounded-card border border-surface-alt bg-white p-4 text-sm text-ink shadow-soft transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[0_12px_28px_rgba(18,63,51,0.12)]"
-              >
-                {benefit}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {product.description !== null && product.description.trim().length > 0 ? (
-        <section aria-labelledby="description-title" className="mt-12 grid gap-4">
-          <h2
-            id="description-title"
-            className="font-[family-name:var(--font-serif)] text-2xl text-ink"
-          >
-            Descripción
-          </h2>
-          <p className="max-w-prose whitespace-pre-line text-ink">
-            {product.description}
-          </p>
-        </section>
-      ) : null}
-
-      {product.instructions !== null && product.instructions.trim().length > 0 ? (
-        <section aria-labelledby="instructions-title" className="mt-12 grid gap-4">
-          <h2
-            id="instructions-title"
-            className="font-[family-name:var(--font-serif)] text-2xl text-ink"
-          >
-            Indicaciones de uso
-          </h2>
-          <p className="max-w-prose whitespace-pre-line text-ink">
-            {product.instructions}
-          </p>
-        </section>
-      ) : null}
-
-      {product.precautions !== null && product.precautions.trim().length > 0 ? (
-        <aside
-          role="note"
-          aria-labelledby="precautions-title"
-          className="mt-12 rounded-card border border-accent/40 bg-surface-alt p-5"
-        >
-          <h2
-            id="precautions-title"
-            className="font-[family-name:var(--font-serif)] text-2xl text-ink"
-          >
-            Precauciones
-          </h2>
-          <p className="mt-2 whitespace-pre-line text-ink">{product.precautions}</p>
-        </aside>
-      ) : null}
-
-      {product.ingredients !== null && product.ingredients.trim().length > 0 ? (
-        <section aria-labelledby="ingredients-title" className="mt-12 grid gap-4">
-          <h2
-            id="ingredients-title"
-            className="font-[family-name:var(--font-serif)] text-2xl text-ink"
-          >
-            Ingredientes
-          </h2>
-          <p className="max-w-prose whitespace-pre-line text-ink">{product.ingredients}</p>
-        </section>
-      ) : null}
+      <ProductInfoTabs tabs={infoTabs} />
 
       {runtime.env.reviewsEnabled ? (
         <section aria-labelledby="reviews-title" className="mt-12 grid gap-6">

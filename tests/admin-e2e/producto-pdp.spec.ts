@@ -179,11 +179,11 @@ test('PDP renders the full sheet, the WhatsApp CTA and the SEO contract', async 
   await expect(page.getByText('400 ml')).toBeVisible();
   await expect(page.getByText('Seca, Sensible')).toBeVisible();
   await expect(page.getByText('Nocturno')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Beneficios' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Beneficios' })).toBeVisible();
   await expect(page.getByText('Hidrata')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Indicaciones de uso' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Precauciones' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Ingredientes' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Indicaciones de uso' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Precauciones' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Ingredientes' })).toBeVisible();
 
   const cta = page.getByTestId('whatsapp-cta');
   await expect(cta).toHaveText('Comprar por WhatsApp');
