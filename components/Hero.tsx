@@ -33,10 +33,10 @@ export function HeroCopy({ hero, tone = 'on-dark' }: HeroCopyProps) {
           {hero.primaryCta.label}
         </a>
       </div>
-      <div className="min-w-0 md:max-w-3xl">
+      <div className="min-w-0 text-center md:mx-auto md:max-w-3xl">
         <div
           aria-hidden="true"
-          className={`mt-5 h-px w-14 ${onLight ? 'bg-accent' : 'bg-accent-soft'}`}
+          className={`mx-auto mt-5 h-px w-14 ${onLight ? 'bg-accent' : 'bg-accent-soft'}`}
         />
         <h1
           id="hero-title"
