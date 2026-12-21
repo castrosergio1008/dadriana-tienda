@@ -53,8 +53,8 @@ export function ProductGallery({ items, productName }: ProductGalleryProps) {
 
   return (
     <section aria-label="Galería del producto" className="w-full">
-      <div className="relative overflow-hidden rounded-card border border-surface-alt bg-white shadow-soft">
-        <div className="relative aspect-[4/5] w-full sm:aspect-square lg:aspect-[4/5]">
+      <div className="relative max-w-[420px] overflow-hidden">
+        <div className="relative aspect-[4/5] w-full">
           {allowed.map((item, index) => {
             const isActive = index === safeIndex;
             return (
@@ -62,7 +62,7 @@ export function ProductGallery({ items, productName }: ProductGalleryProps) {
                 key={item.mediaId}
                 aria-hidden={isActive ? undefined : true}
                 className={[
-                  'absolute inset-0 flex items-center justify-center p-4 transition-opacity duration-700 ease-in-out',
+                  'absolute inset-0 flex items-center justify-center transition-opacity duration-700 ease-in-out',
                   isActive ? 'opacity-100' : 'pointer-events-none opacity-0',
                 ].join(' ')}
               >
@@ -71,7 +71,7 @@ export function ProductGallery({ items, productName }: ProductGalleryProps) {
                   alt={item.alt?.trim() || productName}
                   width={item.width}
                   height={item.height}
-                  sizes="(min-width: 1024px) 45vw, 100vw"
+                  sizes="(min-width: 1024px) 420px, 90vw"
                   priority={index === 0}
                   className="h-full w-full object-contain"
                 />
