@@ -1,9 +1,21 @@
+import { fileURLToPath } from 'node:url';
+
 import { configDefaults, defineConfig } from 'vitest/config';
 
 // Playwright specs (storefront, dynamic and admin suites) and the database-backed
 // tests have their own runners: `npm run test:e2e`, `npm run test:e2e:dynamic`,
 // `npm run test:e2e:admin` and `npm run test:integration` respectively.
 export default defineConfig({
+  // Server-rendered component tests need the same JSX runtime as Next.js.
+  esbuild: {
+    jsx: 'automatic',
+  },
+  // Route-group imports in the storefront layout use the same alias as tsconfig.
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('.', import.meta.url)),
+    },
+  },
   test: {
     exclude: [
       ...configDefaults.exclude,

@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 
@@ -261,32 +260,6 @@ export default async function ProductoPage({ params }: PageParams) {
         dangerouslySetInnerHTML={{ __html: jsonLd }}
       />
 
-      <nav aria-label="Miga de pan" className="mb-6">
-        <ol className="flex flex-wrap items-center gap-2 text-sm text-ink/75">
-          <li>
-            <Link
-              href="/"
-              className="rounded-small underline decoration-accent/60 underline-offset-4 transition-colors duration-200 hover:text-primary"
-            >
-              Inicio
-            </Link>
-          </li>
-          <li aria-hidden="true">/</li>
-          <li>
-            <Link
-              href="/buscar"
-              className="rounded-small underline decoration-accent/60 underline-offset-4 transition-colors duration-200 hover:text-primary"
-            >
-              Productos
-            </Link>
-          </li>
-          <li aria-hidden="true">/</li>
-          <li aria-current="page" className="text-ink">
-            {product.name}
-          </li>
-        </ol>
-      </nav>
-
       <div className="grid gap-10 lg:grid-cols-2">
         <ProductGallery items={gallery} productName={product.name} />
 
@@ -371,7 +344,7 @@ export default async function ProductoPage({ params }: PageParams) {
             {product.benefits.map((benefit) => (
               <li
                 key={benefit}
-                className="flex items-start gap-2 rounded-card border border-surface-alt bg-white p-4 text-sm text-ink shadow-soft"
+                className="flex items-start gap-2 rounded-card border border-surface-alt bg-white p-4 text-sm text-ink shadow-soft transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[0_12px_28px_rgba(18,63,51,0.12)]"
               >
                 <span aria-hidden="true" className="mt-0.5 text-accent">
                   ◆
