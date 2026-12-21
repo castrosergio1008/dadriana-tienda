@@ -340,15 +340,12 @@ export default async function ProductoPage({ params }: PageParams) {
           >
             Beneficios
           </h2>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid list-none gap-2 sm:grid-cols-2">
             {product.benefits.map((benefit) => (
               <li
                 key={benefit}
-                className="flex items-start gap-2 rounded-card border border-surface-alt bg-white p-4 text-sm text-ink shadow-soft transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[0_12px_28px_rgba(18,63,51,0.12)]"
+                className="rounded-card border border-surface-alt bg-white p-4 text-sm text-ink shadow-soft transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[0_12px_28px_rgba(18,63,51,0.12)]"
               >
-                <span aria-hidden="true" className="mt-0.5 text-accent">
-                  ◆
-                </span>
                 {benefit}
               </li>
             ))}

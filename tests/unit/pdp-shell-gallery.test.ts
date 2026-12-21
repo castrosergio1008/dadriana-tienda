@@ -134,9 +134,10 @@ describe('source guards (DD-PDP-COLLAGE-SHELL)', () => {
     }
   });
 
-  it('keeps a CSS-only hover lift on the benefit items', () => {
+  it('keeps a CSS-only hover lift on the benefit items without bullet markers', () => {
     expect(pdpSource).toContain('hover:-translate-y-0.5');
-    expect(pdpSource).toContain('◆');
+    expect(pdpSource).toContain('list-none');
+    expect(pdpSource).not.toContain('◆');
   });
 
   it('isolates admin chrome from the storefront shell', () => {
