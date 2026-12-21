@@ -18,7 +18,7 @@ export function HeroCopy({ hero, tone = 'on-dark' }: HeroCopyProps) {
 
   return (
     <div className={onLight ? 'text-ink' : 'text-white'}>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+      <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:text-left">
         <p
           className={`text-[13px] font-medium uppercase tracking-[0.22em] ${
             onLight ? 'text-primary' : 'text-white/90'
@@ -28,7 +28,7 @@ export function HeroCopy({ hero, tone = 'on-dark' }: HeroCopyProps) {
         </p>
         <a
           href={hero.primaryCta.href}
-          className="inline-flex shrink-0 self-start rounded-pill bg-primary px-8 py-3.5 text-sm font-semibold uppercase tracking-[0.08em] text-white shadow-soft transition-colors duration-200 hover:bg-primary-hover sm:self-auto"
+          className="inline-flex shrink-0 self-center rounded-pill bg-primary px-8 py-3.5 text-sm font-semibold uppercase tracking-[0.08em] text-white shadow-soft transition-colors duration-200 hover:bg-primary-hover sm:self-auto"
         >
           {hero.primaryCta.label}
         </a>
