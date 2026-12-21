@@ -57,6 +57,7 @@ export default async function HomePage() {
           }
           showPrice={content.showPricesInHome}
         />
+        <StoreCta whatsappUrl={content.whatsappUrl} />
         <EditorialBanner banners={media.banners} />
         <CategoryCards navigation={content.navigation} />
 
@@ -73,7 +74,6 @@ export default async function HomePage() {
         <BrandStrip />
         <CommitmentCards items={content.commitments} />
         <SocialSection socials={content.socials} />
-        <StoreCta whatsappUrl={content.whatsappUrl} />
       </HomeStage>
 
       <SiteFooter
