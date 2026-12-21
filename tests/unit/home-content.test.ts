@@ -61,7 +61,7 @@ describe('loadHomeContent degradation', () => {
       hero: {
         headline: 'Tu belleza, nuestra inspiración.',
         body: 'Descubre productos para cuidar tu piel y cabello con la calidad que mereces.',
-        primaryCta: { label: 'Explorar catálogo', href: '#categories-title' },
+        primaryCta: { label: 'Explorar catálogo completo', href: '#categories-title' },
       },
       navigation: [
         { label: 'Piel', href: '/piel' },

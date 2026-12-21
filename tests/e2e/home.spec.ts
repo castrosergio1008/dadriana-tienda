@@ -138,7 +138,7 @@ test.describe('Home smoke (DB-free)', () => {
       'Tu belleza, nuestra inspiración.',
     );
     await expect(
-      hero.getByRole('link', { name: 'Explorar catálogo' }),
+      hero.getByRole('link', { name: 'Explorar catálogo completo' }),
     ).toHaveAttribute('href', '#categories-title');
   });
 

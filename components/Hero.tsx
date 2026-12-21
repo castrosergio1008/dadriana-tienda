@@ -8,26 +8,31 @@ type HeroCopyProps = {
 /**
  * Server-only copy slot rendered inside HomeStage. There is exactly one h1
  * and one approved CTA on every slide; no data is read here beyond the
- * already-approved copy passed by the RSC page. On desktop the copy splits
- * into two columns: story on the left, calls to action on the right.
+ * already-approved copy passed by the RSC page. The eyebrow label and the
+ * primary CTA share a row on sm+ so the CTA aligns horizontally with the
+ * "Belleza y cuidado personal" label.
  */
 export function HeroCopy({ hero, tone = 'on-dark' }: HeroCopyProps) {
   const onLight = tone === 'on-light';
 
   return (
-    <div
-      className={`flex flex-col gap-8 md:flex-row md:items-center md:justify-between md:gap-12 ${
-        onLight ? 'text-ink' : 'text-white'
-      }`}
-    >
+    <div className={onLight ? 'text-ink' : 'text-white'}>
       <div className="min-w-0 md:max-w-3xl">
-        <p
-          className={`text-[13px] font-medium uppercase tracking-[0.22em] ${
-            onLight ? 'text-primary' : 'text-white/90'
-          }`}
-        >
-          Belleza y cuidado personal
-        </p>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+          <p
+            className={`text-[13px] font-medium uppercase tracking-[0.22em] ${
+              onLight ? 'text-primary' : 'text-white/90'
+            }`}
+          >
+            Belleza y cuidado personal
+          </p>
+          <a
+            href={hero.primaryCta.href}
+            className="inline-flex shrink-0 self-start rounded-pill bg-primary px-8 py-3.5 text-sm font-semibold uppercase tracking-[0.08em] text-white shadow-soft transition-colors duration-200 hover:bg-primary-hover sm:self-auto"
+          >
+            {hero.primaryCta.label}
+          </a>
+        </div>
         <div
           aria-hidden="true"
           className={`mt-5 h-px w-14 ${onLight ? 'bg-accent' : 'bg-accent-soft'}`}
@@ -40,15 +45,6 @@ export function HeroCopy({ hero, tone = 'on-dark' }: HeroCopyProps) {
         >
           {hero.headline}
         </h1>
-      </div>
-
-      <div className="flex shrink-0 flex-col items-start gap-5 md:items-end">
-        <a
-          href={hero.primaryCta.href}
-          className="inline-flex rounded-pill bg-primary px-8 py-3.5 text-sm font-semibold uppercase tracking-[0.08em] text-white shadow-soft transition-colors duration-200 hover:bg-primary-hover"
-        >
-          {hero.primaryCta.label}
-        </a>
       </div>
     </div>
   );
