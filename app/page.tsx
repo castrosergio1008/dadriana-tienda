@@ -4,6 +4,7 @@ import { CommitmentCards } from '@/components/CommitmentCards';
 import { CuratedCarousel } from '@/components/CuratedCarousel';
 import { EditorialBanner } from '@/components/EditorialBanner';
 import { HeroCopy } from '@/components/Hero';
+import { HeroSectionDivider } from '@/components/HeroSectionDivider';
 import { HomeStage } from '@/components/HomeStage';
 import { PromoBar } from '@/components/PromoBar';
 import { PrototypeHighlights } from '@/components/PrototypeHighlights';
@@ -47,6 +48,7 @@ export default async function HomePage() {
         }
         heroCopy={<HeroCopy hero={content.hero} tone="on-light" />}
       >
+        <HeroSectionDivider />
         <PrototypeHighlights
           items={
             content.selections.masVendidos.length > 0
