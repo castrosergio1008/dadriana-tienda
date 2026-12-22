@@ -106,6 +106,7 @@ describe('source guards (DD-PDP-COLLAGE-SHELL)', () => {
   it('keeps the shared storefront chrome without owning a main landmark', () => {
     expect(existsSync(join(process.cwd(), 'app/(storefront)/layout.tsx'))).toBe(true);
     for (const literal of [
+      '<PromoBar />',
       '<SiteHeader',
       '<SiteFooter',
       'home-stage__chrome',
@@ -115,7 +116,6 @@ describe('source guards (DD-PDP-COLLAGE-SHELL)', () => {
       expect(layoutSource, `storefront layout must keep ${literal}`).toContain(literal);
     }
     expect(layoutSource).not.toContain('<main');
-    expect(layoutSource).not.toContain('PromoBar');
   });
 
   it('keeps the gallery as an auto-playing slider with no manual controls', () => {
@@ -240,11 +240,11 @@ describe('ProductGallery server render', () => {
 });
 
 describe('StorefrontLayout server render', () => {
-  it('wraps page children with header and footer but no extra main', async () => {
+  it('wraps page children with promo bar, header and footer but no extra main', async () => {
     const children = React.createElement('main', { id: 'main', tabIndex: -1 }, 'Contenido de la página');
     const markup = renderToStaticMarkup(await StorefrontLayout({ children }));
 
-    expect(markup).not.toContain('Coordina tu pago por WhatsApp · Envíos a toda Colombia');
+    expect(markup).toContain('Coordina tu pago por WhatsApp · Envíos a toda Colombia');
     expect(markup).toContain('<header');
     expect(markup).toContain('<footer');
     expect(markup).toContain('home-stage__chrome');

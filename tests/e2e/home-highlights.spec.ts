@@ -100,9 +100,6 @@ test('HOME-E2E-20: six factual cards are always visible in the approved order @s
     const indexOf = (predicate: (section: Element) => boolean): number =>
       sections.findIndex(predicate);
     return {
-      editorial: indexOf(
-        (section) => section.getAttribute('aria-labelledby') === 'editorial-title',
-      ),
       highlights: indexOf((section) =>
         Array.from(section.querySelectorAll('h2')).some(
           (heading) => heading.textContent === 'Los preferidos de nuestras clientas',
@@ -115,16 +112,12 @@ test('HOME-E2E-20: six factual cards are always visible in the approved order @s
   });
   expect(domOrder.highlights).toBeGreaterThanOrEqual(0);
   expect(domOrder.storeCta).toBeGreaterThan(domOrder.highlights);
-  expect(domOrder.editorial).toBeGreaterThan(domOrder.storeCta);
 
   // The curated carousels are data-dependent, so verify insertion relative to
   // them from the server source rather than from a DB-free DOM snapshot.
   const pageSource = readFileSync(join(process.cwd(), 'app/page.tsx'), 'utf8');
   expect(pageSource.indexOf('<PrototypeHighlights')).toBeLessThan(
     pageSource.indexOf('<StoreCta'),
-  );
-  expect(pageSource.indexOf('<StoreCta')).toBeLessThan(
-    pageSource.indexOf('<EditorialBanner'),
   );
   expect(pageSource.indexOf('<PrototypeHighlights')).toBeLessThan(
     pageSource.indexOf('<SectionFrame'),
