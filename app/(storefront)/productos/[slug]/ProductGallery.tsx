@@ -9,6 +9,7 @@ import { isAllowedImageSource } from '@/lib/media-image-source';
 type ProductGalleryProps = {
   items: readonly GalleryItemDto[];
   productName: string;
+  priceLabel?: string | null;
 };
 
 const AUTO_ADVANCE_MS = 3500;
@@ -32,7 +33,7 @@ function usePrefersReducedMotion(): boolean {
  * Respects prefers-reduced-motion by disabling auto-advance and showing a
  * static image (global CSS also disables transitions).
  */
-export function ProductGallery({ items, productName }: ProductGalleryProps) {
+export function ProductGallery({ items, productName, priceLabel = null }: ProductGalleryProps) {
   // The loader is the single allowlist authority: an unexpected source is
   // dropped instead of being rendered through an open image proxy.
   const allowed = items.filter((item) => isAllowedImageSource(item.url));
@@ -53,7 +54,7 @@ export function ProductGallery({ items, productName }: ProductGalleryProps) {
 
   return (
     <section aria-label="Galería del producto" className="w-full">
-      <div className="relative max-w-[420px] overflow-hidden">
+      <div className="group relative max-w-[420px] overflow-hidden">
         <div className="relative aspect-[4/5] w-full">
           {allowed.map((item, index) => {
             const isActive = index === safeIndex;
@@ -78,6 +79,23 @@ export function ProductGallery({ items, productName }: ProductGalleryProps) {
               </div>
             );
           })}
+
+          {/* Image divided into 4 quadrants; top-left shows name/price on hover. */}
+          <div className="pointer-events-none absolute inset-0 z-10 grid grid-cols-2 grid-rows-2">
+            <div className="flex items-start justify-start p-3">
+              <span className="inline-flex max-w-full rounded-small bg-white/92 px-3 py-2 text-sm font-semibold leading-snug text-ink shadow-soft backdrop-blur-[2px]">
+                <span className="line-clamp-2 underline decoration-accent/70 underline-offset-2 group-hover:hidden">
+                  {productName}
+                </span>
+                <span className="hidden group-hover:inline">
+                  {priceLabel ?? 'Precio en tienda'}
+                </span>
+              </span>
+            </div>
+            <div />
+            <div />
+            <div />
+          </div>
         </div>
 
         {allowed.length > 1 ? (

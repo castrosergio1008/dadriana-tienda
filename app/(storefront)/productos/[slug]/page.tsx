@@ -305,7 +305,11 @@ export default async function ProductoPage({ params }: PageParams) {
       />
 
       <div className="grid gap-10 lg:grid-cols-2">
-        <ProductGallery items={gallery} productName={product.name} />
+        <ProductGallery
+          items={gallery}
+          productName={product.name}
+          priceLabel={displayPrice ?? 'Precio en tienda'}
+        />
 
         <div className="grid content-start gap-5">
           <div className="grid gap-2">
