@@ -146,8 +146,8 @@ export function ProductCard({ product, showPrice = false, variant = 'card' }: Pr
 
           {/* Image divided into 4 quadrants; top-left shows name/price on hover. */}
           <div className="pointer-events-none absolute inset-0 grid grid-cols-2 grid-rows-2">
-            <div className="flex items-start justify-start p-3">
-              <span className="inline-flex max-w-full rounded-small bg-white/92 px-3 py-2 text-sm font-semibold leading-snug text-ink shadow-soft backdrop-blur-[2px]">
+            <div className="flex items-start justify-start p-2 sm:p-3">
+              <span className="inline-flex max-w-full rounded-small bg-white/92 px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-ink shadow-soft backdrop-blur-[2px] sm:px-3 sm:py-2 sm:text-sm">
                 <span className="line-clamp-2 underline decoration-accent/70 underline-offset-2 group-hover:hidden">
                   {product.name}
                 </span>
