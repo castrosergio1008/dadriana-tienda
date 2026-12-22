@@ -67,19 +67,19 @@ export function StoreLocations() {
         return (
           <li
             key={`${store.city}-${store.address}`}
-            className="w-full max-w-[340px] overflow-hidden rounded-card border border-surface-alt bg-white shadow-soft justify-self-center"
+            className="group w-full max-w-[340px] justify-self-center overflow-hidden rounded-card border border-surface-alt bg-white shadow-soft transition-[transform,box-shadow,border-color] duration-300 ease-out hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[0_16px_36px_rgba(18,63,51,0.14)]"
           >
-            <div className="relative h-[360px] w-full bg-surface-alt md:h-[400px]">
+            <div className="relative h-[360px] w-full overflow-hidden bg-surface-alt md:h-[400px]">
               <Image
                 src={store.image.src}
                 alt={store.image.alt}
                 fill
                 sizes="(min-width: 768px) 340px, 90vw"
-                className="object-cover object-top"
+                className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.02]"
               />
             </div>
 
-            <div className="grid gap-4 p-6 md:p-7">
+            <div className="grid gap-4 p-6 text-center md:p-7">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
                   {store.city}
@@ -90,16 +90,20 @@ export function StoreLocations() {
               </div>
 
               <div className="grid gap-3 text-sm text-ink/85">
-                <p className="flex items-start gap-3">
-                  <LocationIcon />
+                <p className="flex flex-col items-center gap-2">
+                  <span className="text-primary">
+                    <LocationIcon />
+                  </span>
                   <span>
                     {store.address}
                     <br />
                     {store.city}
                   </span>
                 </p>
-                <p className="flex items-center gap-3">
-                  <WhatsAppIcon />
+                <p className="flex flex-col items-center gap-2">
+                  <span className="text-primary">
+                    <WhatsAppIcon />
+                  </span>
                   <a
                     href={whatsappHref}
                     target="_blank"
@@ -117,7 +121,7 @@ export function StoreLocations() {
                   href={mapHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 rounded-pill border border-primary/20 bg-surface px-5 py-2.5 text-sm font-semibold text-primary transition-colors duration-200 hover:bg-primary hover:text-white"
+                  className="inline-flex items-center gap-2 rounded-pill border border-primary/20 bg-surface px-5 py-2.5 text-sm font-semibold text-primary transition-[background-color,color,border-color,transform] duration-200 hover:-translate-y-0.5 hover:bg-primary hover:text-white"
                 >
                   <LocationIcon />
                   Cómo llegar
