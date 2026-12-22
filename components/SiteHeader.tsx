@@ -21,7 +21,7 @@ function BrandMark({ logo }: { logo: HomeMediaLogo }) {
       height={48}
       alt={logo.alt ?? HEADER_LOGO_ALT}
       priority
-      className="block"
+      className="block transition-transform duration-300 ease-out group-hover:scale-110 group-hover:-rotate-6 group-active:scale-95"
     />
   );
 }
@@ -32,7 +32,7 @@ export function SiteHeader({ navigation, whatsappUrl, logo }: SiteHeaderProps) {
       <div className="relative mx-auto flex w-full max-w-[var(--content-max)] items-center gap-3 px-5 py-3 md:px-6 lg:px-8">
         <a
           href="/"
-          className="order-2 flex shrink-0 items-center gap-3 rounded-small md:order-1"
+          className="group order-2 flex shrink-0 items-center gap-3 rounded-small md:order-1"
           aria-label={logo.alt ?? HEADER_LOGO_ALT}
         >
           <BrandMark logo={logo} />
