@@ -59,7 +59,7 @@ function LocationIcon() {
 
 export function StoreLocations() {
   return (
-    <ul className="grid gap-8 md:grid-cols-2">
+    <ul className="mx-auto grid max-w-4xl gap-8 md:grid-cols-2 md:justify-items-center">
       {STORES.map((store) => {
         const whatsappHref = `https://wa.me/${store.whatsappNumber}`;
         const mapHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.mapQuery)}`;
@@ -67,18 +67,16 @@ export function StoreLocations() {
         return (
           <li
             key={`${store.city}-${store.address}`}
-            className="overflow-hidden rounded-card border border-surface-alt bg-white shadow-soft"
+            className="w-full max-w-[340px] overflow-hidden rounded-card border border-surface-alt bg-white shadow-soft justify-self-center"
           >
-            <div className="flex justify-center bg-surface-alt px-6 pt-6">
-              <div className="relative h-[320px] w-full max-w-[260px] overflow-hidden rounded-small md:h-[380px] md:max-w-[300px]">
-                <Image
-                  src={store.image.src}
-                  alt={store.image.alt}
-                  fill
-                  sizes="(min-width: 768px) 300px, 260px"
-                  className="object-cover object-top"
-                />
-              </div>
+            <div className="relative h-[360px] w-full bg-surface-alt md:h-[400px]">
+              <Image
+                src={store.image.src}
+                alt={store.image.alt}
+                fill
+                sizes="(min-width: 768px) 340px, 90vw"
+                className="object-cover object-top"
+              />
             </div>
 
             <div className="grid gap-4 p-6 md:p-7">
