@@ -1,31 +1,28 @@
-import { WhatsAppCta } from './WhatsAppCta';
+import { StoreLocations } from './StoreLocations';
 
 type StoreCtaProps = {
   whatsappUrl?: string | null;
 };
 
-export function StoreCta({ whatsappUrl = null }: StoreCtaProps) {
+export function StoreCta(_props: StoreCtaProps) {
   return (
     <section aria-labelledby="stores-title" className="bg-surface py-16 md:py-20">
       <div className="mx-auto w-full max-w-[var(--content-max)] px-5 md:px-6 lg:px-8">
-        <div className="rounded-card border border-surface-alt bg-white p-8 shadow-soft md:p-10">
-          <h2 id="stores-title" className="text-3xl text-ink md:text-4xl">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-primary">
+            Nuestras tiendas
+          </p>
+          <h2 id="stores-title" className="mt-3 text-3xl text-ink md:text-4xl">
             Visítanos en nuestras tiendas
           </h2>
-          <div aria-hidden="true" className="mt-4 h-px w-14 bg-accent" />
-          <p className="mt-6 max-w-xl text-lg text-ink/85">
-            Conoce dónde encontrarnos.
+          <div aria-hidden="true" className="mx-auto mt-4 h-px w-14 bg-accent" />
+          <p className="mt-6 text-lg text-ink/85">
+            Te esperamos para asesorarte y ayudarte a encontrar lo mejor para tu piel y tu cabello.
           </p>
+        </div>
 
-          <div className="mt-8 flex flex-wrap items-center gap-4">
-            <a
-              href="/tiendas"
-              className="inline-flex rounded-pill bg-primary px-7 py-3.5 font-semibold text-white shadow-soft transition-colors duration-200 hover:bg-primary-hover"
-            >
-              Encuentra tu tienda
-            </a>
-            <WhatsAppCta href={whatsappUrl} />
-          </div>
+        <div className="mt-12">
+          <StoreLocations />
         </div>
       </div>
     </section>
