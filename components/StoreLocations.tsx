@@ -69,14 +69,16 @@ export function StoreLocations() {
             key={`${store.city}-${store.address}`}
             className="overflow-hidden rounded-card border border-surface-alt bg-white shadow-soft"
           >
-            <div className="relative aspect-[4/5] w-full bg-surface-alt">
-              <Image
-                src={store.image.src}
-                alt={store.image.alt}
-                fill
-                sizes="(min-width: 768px) 45vw, 100vw"
-                className="object-cover"
-              />
+            <div className="flex justify-center bg-surface-alt px-6 pt-6">
+              <div className="relative h-[320px] w-full max-w-[260px] overflow-hidden rounded-small md:h-[380px] md:max-w-[300px]">
+                <Image
+                  src={store.image.src}
+                  alt={store.image.alt}
+                  fill
+                  sizes="(min-width: 768px) 300px, 260px"
+                  className="object-cover object-top"
+                />
+              </div>
             </div>
 
             <div className="grid gap-4 p-6 md:p-7">
