@@ -108,7 +108,7 @@ export function PrototypeHighlights({
         <ul
           ref={listRef}
           tabIndex={0}
-          className="mt-8 flex snap-x snap-mandatory gap-5 overflow-x-auto px-1 pb-4"
+          className="mt-8 flex snap-x snap-mandatory gap-5 overflow-x-auto px-1 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {highlights.map((highlight, index) => (
             <li
