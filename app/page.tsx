@@ -1,16 +1,12 @@
-import { CategoryCards } from '@/components/CategoryCards';
-import { CommitmentCards } from '@/components/CommitmentCards';
 import { CuratedCarousel } from '@/components/CuratedCarousel';
 import { EditorialBanner } from '@/components/EditorialBanner';
 import { HeroCopy } from '@/components/Hero';
 import { HeroSectionDivider } from '@/components/HeroSectionDivider';
 import { HomeStage } from '@/components/HomeStage';
-import { PromoBar } from '@/components/PromoBar';
 import { PrototypeHighlights } from '@/components/PrototypeHighlights';
 import { SectionFrame } from '@/components/SectionFrame';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
-import { SocialSection } from '@/components/SocialSection';
 import { StoreCta } from '@/components/StoreCta';
 import { loadHomeContent } from '@/lib/home-content';
 import { getHomeMedia } from '@/lib/home-media';
@@ -35,7 +31,6 @@ export default async function HomePage() {
 
   return (
     <>
-      <PromoBar />
       <HomeStage
         slides={media.heroes}
         chrome={
@@ -58,7 +53,6 @@ export default async function HomePage() {
         />
         <StoreCta whatsappUrl={content.whatsappUrl} />
         <EditorialBanner banners={media.banners} />
-        <CategoryCards navigation={content.navigation} />
 
         <SectionFrame visible={content.selections.masReferenciados.length > 0}>
           <CuratedCarousel
@@ -69,9 +63,6 @@ export default async function HomePage() {
             showPrice={content.showPricesInHome}
           />
         </SectionFrame>
-
-        <CommitmentCards items={content.commitments} />
-        <SocialSection socials={content.socials} />
       </HomeStage>
 
       <SiteFooter

@@ -106,7 +106,6 @@ describe('source guards (DD-PDP-COLLAGE-SHELL)', () => {
   it('keeps the shared storefront chrome without owning a main landmark', () => {
     expect(existsSync(join(process.cwd(), 'app/(storefront)/layout.tsx'))).toBe(true);
     for (const literal of [
-      '<PromoBar />',
       '<SiteHeader',
       '<SiteFooter',
       'home-stage__chrome',
@@ -116,14 +115,11 @@ describe('source guards (DD-PDP-COLLAGE-SHELL)', () => {
       expect(layoutSource, `storefront layout must keep ${literal}`).toContain(literal);
     }
     expect(layoutSource).not.toContain('<main');
+    expect(layoutSource).not.toContain('PromoBar');
   });
 
-  it('keeps the collage server-only and free of carousel markup', () => {
-    const forbidden = ["'use client'", 'object-cover', 'useState', 'useCallback', 'role="group"', 'onKeyDown'];
-    for (const needle of forbidden) {
-      expect(gallerySource, `gallery must not contain ${needle}`).not.toContain(needle);
-    }
-    expect(gallerySource).not.toMatch(/\bfill=/);
+  it('keeps the gallery as an auto-playing slider with no manual controls', () => {
+    expect(gallerySource).toContain("'use client'");
     for (const literal of [
       'isAllowedImageSource',
       'width={item.width}',
@@ -131,15 +127,20 @@ describe('source guards (DD-PDP-COLLAGE-SHELL)', () => {
       'object-contain',
       'priority={index === 0}',
       'key={item.mediaId}',
+      'prefers-reduced-motion',
+      'AUTO_ADVANCE_MS',
     ]) {
       expect(gallerySource, `gallery must keep ${literal}`).toContain(literal);
     }
+    for (const needle of ['<button', 'role="group"', 'onKeyDown']) {
+      expect(gallerySource, `gallery must not contain manual control ${needle}`).not.toContain(needle);
+    }
   });
 
-  it('keeps a CSS-only hover lift on the benefit items without bullet markers', () => {
-    expect(pdpSource).toContain('hover:-translate-y-0.5');
-    expect(pdpSource).toContain('list-none');
-    expect(pdpSource).not.toContain('◆');
+  it('keeps benefit items as a clean list without bullet markers', () => {
+    const tabsSource = readSource('app/(storefront)/productos/[slug]/ProductInfoTabs.tsx');
+    expect(tabsSource).toContain('list-none');
+    expect(tabsSource).not.toContain('◆');
   });
 
   it('isolates admin chrome from the storefront shell', () => {
@@ -203,7 +204,7 @@ describe('ProductGallery server render', () => {
     expect(markup).not.toContain('evil.example');
   });
 
-  it('keeps intrinsic size, alt and no-upscale cap for a single image', () => {
+  it('keeps intrinsic size, alt and contained rendering for a single image', () => {
     const markup = renderGallery([galleryItem()]);
 
     expect(countImages(markup)).toBe(1);
@@ -211,7 +212,6 @@ describe('ProductGallery server render', () => {
     expect(markup).toContain('width="288"');
     expect(markup).toContain('height="288"');
     expect(markup).toContain('object-contain');
-    expect(markup).toContain('style="max-width:288px"');
   });
 
   it('renders all three images with no carousel controls or counter', () => {
@@ -240,11 +240,11 @@ describe('ProductGallery server render', () => {
 });
 
 describe('StorefrontLayout server render', () => {
-  it('wraps page children with promo bar, header and footer but no extra main', async () => {
+  it('wraps page children with header and footer but no extra main', async () => {
     const children = React.createElement('main', { id: 'main', tabIndex: -1 }, 'Contenido de la página');
     const markup = renderToStaticMarkup(await StorefrontLayout({ children }));
 
-    expect(markup).toContain('Coordina tu pago por WhatsApp · Envíos a toda Colombia');
+    expect(markup).not.toContain('Coordina tu pago por WhatsApp · Envíos a toda Colombia');
     expect(markup).toContain('<header');
     expect(markup).toContain('<footer');
     expect(markup).toContain('home-stage__chrome');

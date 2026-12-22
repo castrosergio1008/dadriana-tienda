@@ -20,7 +20,7 @@ export function HeaderShell({ children }: { children: ReactNode }) {
   return (
     <header
       data-surface="light"
-      className={`fixed inset-x-0 top-[var(--promo-bar-h)] z-50 text-ink transition-colors duration-300 ${
+      className={`fixed inset-x-0 top-0 z-50 text-ink transition-colors duration-300 ${
         scrolled
           ? 'border-b border-transparent bg-transparent backdrop-blur-sm'
           : 'border-b border-surface-alt bg-white'

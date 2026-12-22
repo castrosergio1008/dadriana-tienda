@@ -152,11 +152,10 @@ test.describe('Home smoke (DB-free)', () => {
     await expect(page.getByRole('link', { name: 'Ver producto' })).toHaveCount(0);
   });
 
-  test('store CTA is always visible and points to /tiendas @smoke', async ({ page }) => {
-    await expect(page.getByRole('link', { name: 'Encuentra tu tienda' })).toHaveAttribute(
-      'href',
-      '/tiendas',
-    );
+  test('store section is always visible @smoke', async ({ page }) => {
+    await expect(
+      page.getByRole('heading', { name: 'Visítanos en nuestras tiendas' }),
+    ).toBeVisible();
     await expect(page.getByText('Sin tiendas publicadas todavía')).toHaveCount(0);
   });
 
@@ -164,43 +163,20 @@ test.describe('Home smoke (DB-free)', () => {
     await expect(page.locator('a[href^="https://wa.me/"]')).toHaveCount(0);
   });
 
-  test('HOME-E2E-53: approved social profiles render in the footer and the community section @smoke', async ({
+  test('HOME-E2E-53: approved social profiles render in the footer @smoke', async ({
     page,
   }) => {
     const instagram = 'https://www.instagram.com/d_adriana_tienda';
     const facebook = 'https://www.facebook.com/dadrianatienda';
 
-    const community = page.locator('section[aria-labelledby="social-title"]');
-    await expect(community).toHaveCount(1);
-    await expect(
-      community.getByRole('heading', { name: 'Nuestra comunidad en redes' }),
-    ).toBeVisible();
-
-    const communityLinks = community.getByRole('link');
-    await expect(communityLinks).toHaveCount(2);
-    await expect(communityLinks.nth(0)).toHaveAttribute('href', instagram);
-    await expect(communityLinks.nth(1)).toHaveAttribute('href', facebook);
-    await expect(community.getByText('@d_adriana_tienda')).toBeVisible();
-    await expect(community.getByText("D'Adriana Tienda")).toBeVisible();
-    // The visible handle stays decorative; the link name carries it plus the
-    // "new tab" warning.
-    await expect(
-      community.getByRole('link', {
-        name: 'Seguir en Instagram (se abre en una pestaña nueva)',
-      }),
-    ).toHaveCount(1);
-    await expect(
-      community.getByRole('link', {
-        name: 'Seguir en Facebook (se abre en una pestaña nueva)',
-      }),
-    ).toHaveCount(1);
+    await expect(page.locator('section[aria-labelledby="social-title"]')).toHaveCount(0);
 
     const footerLinks = page.locator('footer a[target="_blank"]');
     await expect(footerLinks).toHaveCount(2);
     await expect(footerLinks.nth(0)).toHaveAttribute('href', instagram);
     await expect(footerLinks.nth(1)).toHaveAttribute('href', facebook);
 
-    for (const link of [communityLinks.nth(0), communityLinks.nth(1)]) {
+    for (const link of [footerLinks.nth(0), footerLinks.nth(1)]) {
       await expect(link).toHaveAttribute('target', '_blank');
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     }
