@@ -143,12 +143,27 @@ export function ProductCard({ product, showPrice = false, variant = 'card' }: Pr
           {outOfStock ? (
             <div aria-hidden="true" className="absolute inset-0 bg-ink/25" />
           ) : null}
-          {badgeElement === null ? null : (
-            <div className="absolute left-3 top-3">{badgeElement}</div>
-          )}
-          {availabilityChip === null ? null : (
-            <div className="absolute bottom-3 left-3">{availabilityChip}</div>
-          )}
+
+          {/* Image divided into 4 quadrants; top-left shows name/price on hover. */}
+          <div className="pointer-events-none absolute inset-0 grid grid-cols-2 grid-rows-2">
+            <div className="flex items-start justify-start p-3">
+              <span className="inline-flex max-w-full rounded-small bg-white/92 px-2.5 py-1.5 text-xs font-semibold leading-snug text-ink shadow-soft backdrop-blur-[2px]">
+                <span className="line-clamp-2 underline decoration-accent/70 underline-offset-2 group-hover:hidden">
+                  {product.name}
+                </span>
+                <span className="hidden group-hover:inline">
+                  {product.priceLabel ?? 'Precio en tienda'}
+                </span>
+              </span>
+            </div>
+            <div className="flex items-start justify-end p-3">
+              {badgeElement}
+            </div>
+            <div className="flex items-end justify-start p-3">
+              {availabilityChip}
+            </div>
+            <div />
+          </div>
         </div>
       ) : (
         // No invented media: the status row keeps the badge/chip visible without
