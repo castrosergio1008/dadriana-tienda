@@ -90,28 +90,22 @@ export function HeaderSearch() {
           placeholder="¿Qué estás buscando?"
           className="w-36 min-w-0 border-0 border-b border-ink/50 bg-transparent px-1 py-1 text-sm text-ink placeholder:text-[13px] placeholder:text-ink/70 focus:outline-none sm:w-48 md:w-56"
         />
-        <button
-          data-surface="light"
-          type="submit"
-          aria-label="Enviar búsqueda"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-pill text-ink"
-        >
-          <SearchGlyph className="h-5 w-5" />
-        </button>
       </div>
 
-      <button
-        ref={toggleRef}
-        data-surface="light"
-        type="button"
-        aria-label="Buscar"
-        aria-expanded={expanded}
-        aria-controls="site-search-panel"
-        onClick={() => setExpanded((current) => !current)}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-pill text-ink"
-      >
-        <SearchGlyph className="h-[22px] w-[22px] md:h-7 md:w-7" />
-      </button>
+      {!expanded ? (
+        <button
+          ref={toggleRef}
+          data-surface="light"
+          type="button"
+          aria-label="Buscar"
+          aria-expanded={expanded}
+          aria-controls="site-search-panel"
+          onClick={() => setExpanded((current) => !current)}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-pill text-ink"
+        >
+          <SearchGlyph className="h-[22px] w-[22px] md:h-7 md:w-7" />
+        </button>
+      ) : null}
     </form>
   );
 }
