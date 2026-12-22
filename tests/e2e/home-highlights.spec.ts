@@ -125,7 +125,7 @@ test('HOME-E2E-20: six factual cards are always visible in the approved order @s
 });
 
 for (const width of [375, 768, 1440]) {
-  test(`HOME-E2E-21: row auto-advances without manual controls at ${width}px`, async ({
+  test(`HOME-E2E-21: row auto-advances with manual controls at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -133,7 +133,13 @@ for (const width of [375, 768, 1440]) {
 
     const region = highlightsRegion(page);
     const list = region.locator('ul[tabindex="0"]');
-    await expect(region.getByRole('navigation', { name: NAV_NAME })).toHaveCount(0);
+    await expect(region.getByRole('navigation', { name: NAV_NAME })).toHaveCount(1);
+    await expect(
+      region.getByRole('button', { name: 'Producto anterior' }),
+    ).toHaveCount(1);
+    await expect(
+      region.getByRole('button', { name: 'Producto siguiente' }),
+    ).toHaveCount(1);
     expect(
       await list.evaluate((element) => element.scrollWidth - element.clientWidth),
     ).toBeGreaterThan(0);
@@ -237,7 +243,7 @@ test.describe('HOME-E2E-23 (reduced motion)', () => {
     expect(styles.animations.every((value) => value === 'none')).toBe(true);
 
     const region = highlightsRegion(page);
-    await expect(region.getByRole('navigation', { name: NAV_NAME })).toHaveCount(0);
+    await expect(region.getByRole('navigation', { name: NAV_NAME })).toHaveCount(1);
     const list = region.locator('ul[tabindex="0"]');
     const initialScroll = await rowScrollLeft(list);
     await page.waitForTimeout(4_500);
