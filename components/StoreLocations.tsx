@@ -67,7 +67,7 @@ export function StoreLocations() {
         return (
           <li
             key={`${store.city}-${store.address}`}
-            className="group w-full max-w-[340px] justify-self-center overflow-hidden rounded-card border border-surface-alt bg-white shadow-soft transition-[transform,box-shadow,border-color] duration-300 ease-out hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[0_16px_36px_rgba(18,63,51,0.14)]"
+            className="group w-full max-w-[340px] justify-self-center overflow-hidden rounded-card bg-white transition-[transform,box-shadow] duration-300 ease-out hover:-translate-y-0.5 hover:shadow-[0_16px_36px_rgba(18,63,51,0.14)]"
           >
             <div className="relative h-[360px] w-full overflow-hidden bg-surface-alt md:h-[400px]">
               <Image
