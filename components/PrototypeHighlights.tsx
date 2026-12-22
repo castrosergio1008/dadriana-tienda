@@ -123,6 +123,7 @@ export function PrototypeHighlights({
                   ...highlight,
                 }}
                 showPrice={showPrice}
+                variant="natural"
               />
             </li>
           ))}

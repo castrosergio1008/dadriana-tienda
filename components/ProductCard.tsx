@@ -38,6 +38,8 @@ type ProductCardProps = {
    * explicitly because the sheet already shows the reference price.
    */
   showPrice?: boolean;
+  /** Visual treatment. `natural` removes the card border for a softer look. */
+  variant?: 'card' | 'natural';
 };
 
 /** DD-CAT-03 section 5: exactly one badge, with `out_of_stock` first. */
@@ -61,7 +63,7 @@ function formatRating(value: number): string {
   return value.toFixed(1).replace('.', ',');
 }
 
-export function ProductCard({ product, showPrice = false }: ProductCardProps) {
+export function ProductCard({ product, showPrice = false, variant = 'card' }: ProductCardProps) {
   // Local paths and absolute URLs on the configured CDN host are allowed; the
   // loader is the single allowlist authority (DD-MEDIA-01 section 4.6.2).
   const imageSource = isAllowedImageSource(product.image) ? product.image : undefined;
@@ -117,8 +119,17 @@ export function ProductCard({ product, showPrice = false }: ProductCardProps) {
       </span>
     );
 
+  const natural = variant === 'natural';
+
   return (
-    <article className="group relative flex h-full w-full flex-col overflow-hidden rounded-card border border-surface-alt bg-white shadow-soft transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(18,63,51,0.12)]">
+    <article
+      className={[
+        'group relative flex h-full w-full flex-col overflow-hidden rounded-card bg-white transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5',
+        natural
+          ? 'border border-transparent shadow-none hover:shadow-[0_8px_24px_rgba(18,63,51,0.08)]'
+          : 'border border-surface-alt shadow-soft hover:shadow-[0_12px_32px_rgba(18,63,51,0.12)]',
+      ].join(' ')}
+    >
       {imageSource ? (
         <div className="relative aspect-square w-full overflow-hidden bg-surface-alt">
           <Image
