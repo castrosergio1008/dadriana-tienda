@@ -15,6 +15,10 @@ import {
   type ProductRow,
 } from '@/lib/product-catalog';
 import {
+  PRODUCT_LINE_RULES,
+  resolveProductLineForProduct,
+} from '@/lib/product-lines';
+import {
   encodeProductCursor,
   parseProductListQuery,
 } from '@/lib/product-pagination';
@@ -48,7 +52,31 @@ export async function GET(request: Request): Promise<Response> {
     const apiLimit = await enforceApiRateLimit(runtime, session.jti);
     if (!apiLimit.allowed) return rateLimitedResponse(apiLimit);
 
-    const query = parseProductListQuery(new URL(request.url).searchParams);
+    const searchParams = new URL(request.url).searchParams;
+    const query = parseProductListQuery(searchParams);
+
+    // DD-PROD-LINE-01 §4.5: `line=none` selects unassigned products; a slug
+    // resolves to a live active line id, and an unknown slug is a 404 so a typo
+    // is never confused with "no products".
+    let lineFilter: Prisma.ProductWhereInput = {};
+    const lineParam = searchParams.get('line');
+    if (lineParam !== null && lineParam.trim().length > 0) {
+      const lineSlug = lineParam.trim();
+      if (lineSlug === 'none') {
+        lineFilter = { lineId: null };
+      } else if (!PRODUCT_LINE_RULES.slugPattern.test(lineSlug)) {
+        throw new ApiError(404, 'LINE_NOT_FOUND', 'The line was not found.');
+      } else {
+        const line = await runtime.prisma.productLine.findFirst({
+          where: { slug: lineSlug, deletedAt: null, isActive: true },
+          select: { id: true },
+        });
+        if (line === null) {
+          throw new ApiError(404, 'LINE_NOT_FOUND', 'The line was not found.');
+        }
+        lineFilter = { lineId: line.id };
+      }
+    }
 
     const cursorFilter: Prisma.ProductWhereInput | null = query.cursor === null
       ? null
@@ -66,6 +94,7 @@ export async function GET(request: Request): Promise<Response> {
 
     const where: Prisma.ProductWhereInput = {
       deletedAt: null,
+      ...lineFilter,
       ...(query.status === 'published' ? { published: true } : {}),
       ...(query.status === 'draft' ? { published: false } : {}),
       ...(query.status === 'unavailable' ? { available: false } : {}),
@@ -85,7 +114,10 @@ export async function GET(request: Request): Promise<Response> {
       where,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
-      include: { brandRef: { select: { id: true, name: true } } },
+      include: {
+        brandRef: { select: { id: true, name: true } },
+        line: { select: { id: true, slug: true, name: true } },
+      },
     });
 
     const hasMore = rows.length > query.limit;
@@ -106,6 +138,8 @@ export async function GET(request: Request): Promise<Response> {
           toProductDto({
             ...row,
             brandName: row.brandRef?.name ?? row.brand,
+            lineId: row.lineId,
+            line: row.line,
             gallery: galleries.get(row.slug) ?? [],
           }),
         ),
@@ -163,7 +197,8 @@ export async function POST(request: Request): Promise<Response> {
     const apiLimit = await enforceApiRateLimit(runtime, session.jti);
     if (!apiLimit.allowed) return rateLimitedResponse(apiLimit);
 
-    const payload = parseProductPayload(await readJsonBody(request));
+    const rawBody = await readJsonBody(request);
+    const payload = parseProductPayload(rawBody);
     if (payload instanceof ProductContentError) throw productApiError(payload);
 
     const slug = payload.slug ?? proposeSlug(payload.name);
@@ -186,6 +221,10 @@ export async function POST(request: Request): Promise<Response> {
     try {
       const result = await runtime.prisma.$transaction(async (tx) => {
         const brand = await resolveBrand(tx, payload);
+        const lineId =
+          payload.lineId !== undefined && payload.lineId !== null
+            ? await resolveProductLineForProduct(tx, payload.lineId, brand.id)
+            : null;
         const categoryIds = payload.categoryIds ?? [];
         if (categoryIds.length > 0) {
           const found = await tx.category.findMany({
@@ -221,7 +260,8 @@ export async function POST(request: Request): Promise<Response> {
             slug,
             name: payload.name,
             brand: brand.name,
-            brandRef: { connect: { id: brand.id } },
+            brandId: brand.id,
+            ...(lineId === null ? {} : { lineId }),
             shortDescription: payload.shortDescription,
             description: payload.description,
             instructions: payload.instructions,
@@ -292,6 +332,7 @@ export async function POST(request: Request): Promise<Response> {
             name: created.name,
             brand: created.brand,
             brandId: created.brandId,
+            lineId: created.lineId,
             priceCents: created.priceCents === null ? null : created.priceCents.toString(),
             currency: created.currency,
             taxRateBp: created.taxRateBp,
@@ -314,6 +355,7 @@ export async function POST(request: Request): Promise<Response> {
 
     const created = await runtime.prisma.product.findUnique({
       where: { id: createdId },
+      include: { line: { select: { id: true, slug: true, name: true } } },
     });
     if (created === null) {
       throw new ApiError(500, 'INTERNAL', 'The product could not be read after creation.');
@@ -345,6 +387,8 @@ export async function POST(request: Request): Promise<Response> {
       ...created,
       brandId: created.brandId ?? null,
       brandName: createdBrandName,
+      lineId: created.lineId,
+      line: created.line,
       categoryIds: payload.categoryIds ?? [],
       attributeValues: resolvedFacets.map((entry) => ({
         attributeCode: entry.attributeValue.attribute.code,

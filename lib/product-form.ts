@@ -39,6 +39,8 @@ export type ProductFormState = {
   categoryIds?: string[];
   attributeValueIds?: string[];
   presentation?: string;
+  /** DD-PROD-LINE-01 PL-M1: optional line assignment (`null` = unassign). */
+  lineId?: string | null;
 };
 
 /** PATCH body: `null` means "clear the field", matching the API contract. */
@@ -68,6 +70,8 @@ export type ProductPatchBody = {
   categoryIds?: string[];
   attributeValueIds?: string[];
   presentation?: string | null;
+  /** DD-PROD-LINE-01 PL-M1: omitted when the form does not manage lines. */
+  lineId?: string | null;
 };
 
 export type GalleryPayload = {
@@ -117,6 +121,9 @@ export function productFormStateFromDto(product: ProductDto): ProductFormState {
     // `presentation` is derived from `size` on the server; the form has no
     // dedicated control, so it stays empty and is never sent.
     presentation: '',
+    // DD-PROD-LINE-01 PL-M1: absent DTO fields stay absent so legacy forms and
+    // existing `toEqual` contracts are unchanged.
+    ...(product.lineId === undefined ? {} : { lineId: product.lineId }),
   };
 }
 
@@ -161,6 +168,9 @@ export function buildProductPatchBody(
   if (state.currency !== undefined) body.currency = state.currency;
   if (state.taxRateBp !== undefined) body.taxRateBp = state.taxRateBp;
   if (state.categoryIds !== undefined) body.categoryIds = [...state.categoryIds];
+  // DD-PROD-LINE-01 PL-M1: propagate a managed line (including `null` to
+  // unassign); never send `null` by default.
+  if (state.lineId !== undefined) body.lineId = state.lineId;
   // Facets stay untouched unless the form explicitly manages them, so a save
   // can never wipe the stored `product_attribute_values`.
   if (state.attributeValueIds !== undefined) {

@@ -12,6 +12,7 @@ import type {
   GalleryItemDto,
   ProductAttributeValueDto,
   ProductDto,
+  ProductLineRefDto,
   PublicVariantDto,
   SkinTypeValue,
   UsageTypeValue,
@@ -52,6 +53,10 @@ export const PRODUCT_RULES = {
   maxPrecautionsLength: 20000,
   maxSkinTypes: 6,
   maxUsageTypes: 4,
+  // DD-PROD-LINE-01 §4.5: product-line validation limits.
+  maxLineSlugLength: 140,
+  maxLineNameLength: 140,
+  maxLineBannerAltLength: 255,
 } as const;
 
 export type ProductContentErrorCode =
@@ -107,6 +112,8 @@ export type ProductPayload = {
   attributeValueIds?: string[];
   /** DD-CAT-V2 M5: default variant presentation. */
   presentation?: string | null;
+  /** DD-PROD-LINE-01 PL-M1: optional line assignment (`null` unassigns). */
+  lineId?: string | null;
   available: boolean;
   published: boolean;
   seoTitle: string | null;
@@ -178,6 +185,9 @@ export type CatalogCard = {
   compareAtPrice?: string | null;
   stockCount?: number | null;
   publishedAt?: Date | string | null;
+  /** DD-PROD-LINE-01 PL-M1: optional line fields; absent in legacy callers. */
+  lineId?: string | null;
+  line?: ProductLineRefDto | null;
 };
 
 export type ResolvedSelection = ProductCardData & {
@@ -238,6 +248,9 @@ export type ProductRow = {
   categoryIds?: string[];
   attributeValues?: ProductAttributeValueDto[];
   variants?: PublicVariantDto[];
+  /** DD-PROD-LINE-01 PL-M1: optional line assignment and resolved line. */
+  lineId?: string | null;
+  line?: ProductLineRefDto | null;
   available: boolean;
   published: boolean;
   seoTitle: string | null;
@@ -321,7 +334,8 @@ function invalidPrice(message: string, details?: unknown): ProductContentError {
   return new ProductContentError(422, 'PRICE_INVALID', message, details);
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function readUuidArray(
   record: UnknownRecord,
@@ -350,6 +364,15 @@ function readOptionalBrandId(value: unknown): string | null | ProductContentErro
   if (value === undefined || value === null) return null;
   if (typeof value !== 'string' || !UUID_PATTERN.test(value)) {
     return invalidProduct('The brandId is not valid.', { field: 'brandId' });
+  }
+  return value;
+}
+
+/** DD-PROD-LINE-01 PL-M1: accepts `undefined`, `null` or a UUID for `lineId`. */
+export function readOptionalLineId(value: unknown): string | null | ProductContentError {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || !UUID_PATTERN.test(value)) {
+    return invalidProduct('The lineId is not valid.', { field: 'lineId' });
   }
   return value;
 }
@@ -668,6 +691,9 @@ export function parseProductPayload(input: unknown): ProductPayload | ProductCon
     if (parsedPresentation instanceof ProductContentError) return parsedPresentation;
     presentation = parsedPresentation;
   }
+  const lineId = readOptionalLineId(input.lineId);
+  if (lineId instanceof ProductContentError) return lineId;
+  const lineIdPresent = input.lineId !== undefined;
 
   return {
     ...slugField,
@@ -690,6 +716,7 @@ export function parseProductPayload(input: unknown): ProductPayload | ProductCon
     ...(categoryIds === undefined ? {} : { categoryIds }),
     ...(attributeValueIds === undefined ? {} : { attributeValueIds }),
     ...(presentation === undefined ? {} : { presentation }),
+    ...(lineIdPresent ? { lineId } : {}),
     available,
     published,
     seoTitle,
@@ -862,6 +889,11 @@ export function parseProductPatchPayload(
     if (presentation instanceof ProductContentError) return presentation;
     result.presentation = presentation;
   }
+  if (input.lineId !== undefined) {
+    const lineId = readOptionalLineId(input.lineId);
+    if (lineId instanceof ProductContentError) return lineId;
+    result.lineId = lineId;
+  }
 
   return result;
 }
@@ -913,6 +945,8 @@ export function toProductDto(row: ProductRow): ProductDto {
     categoryIds: [...(row.categoryIds ?? [])],
     attributeValues: (row.attributeValues ?? []).map((value) => ({ ...value })),
     variants: (row.variants ?? []).map((variant) => ({ ...variant })),
+    ...(row.lineId === undefined ? {} : { lineId: row.lineId }),
+    ...(row.line === undefined ? {} : { line: row.line }),
     available: row.available,
     published: row.published,
     seoTitle: row.seoTitle,
@@ -1003,6 +1037,9 @@ export type ProductCardSource = {
   compareAtPrice?: string | null;
   stockCount?: number | null;
   publishedAt?: CardDate;
+  /** DD-PROD-LINE-01 PL-M1: optional line fields; absent in legacy callers. */
+  lineId?: string | null;
+  line?: ProductLineRefDto | null;
 };
 
 /**
@@ -1423,6 +1460,9 @@ export type ProductPageProduct = {
   categoryIds: string[];
   attributeValues: ProductAttributeValueDto[];
   variants: PublicVariantDto[];
+  /** DD-PROD-LINE-01 PL-M1: optional line fields; omitted when not selected. */
+  lineId?: string | null;
+  line?: ProductLineRefDto | null;
   available: boolean;
   seoTitle: string | null;
   seoDescription: string | null;
@@ -1476,6 +1516,8 @@ export function toProductPageProduct(row: ProductRow): ProductPageProduct {
     categoryIds: [...(row.categoryIds ?? [])],
     attributeValues: (row.attributeValues ?? []).map((value) => ({ ...value })),
     variants: (row.variants ?? []).map((variant) => ({ ...variant })),
+    ...(row.lineId === undefined ? {} : { lineId: row.lineId }),
+    ...(row.line === undefined ? {} : { line: row.line }),
     available: row.available,
     seoTitle: row.seoTitle,
     seoDescription: row.seoDescription,

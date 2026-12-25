@@ -704,6 +704,39 @@ describe('PATCH/DELETE /api/v1/media/[id]', () => {
     expect(response.status).toBe(409);
   });
 
+  it('refuses to delete a line banner with 409 before touching storage (RF-PL-09)', async () => {
+    const cookie = await sessionCookie(runtime);
+    const { payload } = await uploadJpeg(cookie);
+    const id = payload.data.id as string;
+    const media = await prisma.media.findUnique({ where: { id } });
+    expect(media).not.toBeNull();
+
+    const brand = await prisma.brand.create({
+      data: { slug: 'bellskin', name: 'BellSkin' },
+    });
+    await prisma.productLine.create({
+      data: {
+        brandId: brand.id,
+        slug: 'cremas',
+        name: 'Cremas',
+        bannerMediaId: id,
+      },
+    });
+
+    const response = await mediaByIdRoute.DELETE(
+      jsonRequest(`/api/v1/media/${id}`, {
+        method: 'DELETE',
+        headers: adminHeaders({ cookie }),
+      }),
+      { params: Promise.resolve({ id }) },
+    );
+    expect(response.status).toBe(409);
+    const body = (await response.json()) as { error: { code: string } };
+    expect(body.error.code).toBe('MEDIA_ASSIGNED');
+    expect(memoryStorage(runtime).has(media?.storageKey ?? '')).toBe(true);
+    expect(await prisma.media.findUnique({ where: { id } })).not.toBeNull();
+  });
+
   it('deletes an unassigned medium, removes the object and audits', async () => {
     const cookie = await sessionCookie(runtime);
     const { payload } = await uploadJpeg(cookie);

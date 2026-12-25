@@ -27,7 +27,9 @@ type ProductDto = {
   updatedAt: string;
 };
 
-type Envelope<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } };
+type Envelope<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: { code: string; message: string; details?: unknown } };
 
 let prisma: PrismaClient;
 let runtime: ReturnType<typeof installTestRuntime>;
@@ -194,6 +196,38 @@ describe('product CRUD API', () => {
     expect(conflict.response.status).toBe(409);
     if (conflict.payload.ok) return;
     expect(conflict.payload.error.code).toBe('SLUG_CONFLICT');
+  });
+
+  it('rejects a malformed lineId on POST and PATCH', async () => {
+    const cookie = await sessionCookie();
+
+    const rejected = await postProduct(cookie, {
+      name: 'Crema',
+      brand: 'Marca',
+      lineId: 'not-a-uuid',
+    });
+    expect(rejected.response.status).toBe(422);
+    expect(rejected.payload.ok).toBe(false);
+    if (!rejected.payload.ok) {
+      expect(rejected.payload.error.code).toBe('INVALID_PRODUCT');
+      expect(rejected.payload.error.details).toEqual({ field: 'lineId' });
+    }
+    expect(await prisma.product.count()).toBe(0);
+
+    const created = await postProduct(cookie, { slug: 'crema', name: 'Crema', brand: 'Marca' });
+    expect(created.response.status).toBe(201);
+    if (!created.payload.ok) return;
+    const id = created.payload.data.id;
+
+    const invalidPatch = await patchProduct(id, cookie, { lineId: 'bad-uuid' });
+    expect(invalidPatch.response.status).toBe(422);
+    expect(invalidPatch.payload.ok).toBe(false);
+    if (!invalidPatch.payload.ok) {
+      expect(invalidPatch.payload.error.code).toBe('INVALID_PRODUCT');
+    }
+    const unchanged = await prisma.product.findUnique({ where: { id } });
+    expect(unchanged?.lineId).toBeNull();
+    expect(unchanged?.name).toBe('Crema');
   });
 
   it('lists, filters and paginates without leaking deleted rows', async () => {

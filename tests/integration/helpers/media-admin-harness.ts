@@ -36,6 +36,7 @@ export async function applyMediaSchema(prisma: PrismaClient): Promise<void> {
     '20261218000004_add_product_variants/migration.sql',
     '20261218000005_add_media_assignment_product_id/migration.sql',
     '20261217000000_add_product_card_fields/migration.sql',
+    '20261223000001_add_product_lines/migration.sql',
   ];
   // Children first: media_assignments/product_variants reference products, and
   // the join/reference tables reference their parents. `products` is dropped
@@ -50,7 +51,11 @@ export async function applyMediaSchema(prisma: PrismaClient): Promise<void> {
     DROP TABLE IF EXISTS "product_categories" CASCADE;
     DROP TABLE IF EXISTS "categories" CASCADE;
     DROP TABLE IF EXISTS "media_assignments" CASCADE;
+    -- products goes before product_lines to release the composite FK.
     DROP TABLE IF EXISTS "products" CASCADE;
+    DROP FUNCTION IF EXISTS "catalog_promote_product_lines"(integer);
+    DROP TABLE IF EXISTS "product_line_import";
+    DROP TABLE IF EXISTS "product_lines";
     DROP TABLE IF EXISTS "brands" CASCADE;
     DROP TABLE IF EXISTS "media" CASCADE;
     DROP TABLE IF EXISTS "admin_sessions" CASCADE;
@@ -87,7 +92,6 @@ export async function applyMediaSchema(prisma: PrismaClient): Promise<void> {
 export async function resetMediaData(prisma: PrismaClient): Promise<void> {
   await prisma.review.deleteMany({});
   await prisma.mediaAssignment.deleteMany({});
-  await prisma.media.deleteMany({});
   await prisma.adminAudit.deleteMany({});
   await prisma.adminSession.deleteMany({});
   await prisma.rateLimitEvent.deleteMany({});
@@ -101,7 +105,11 @@ export async function resetMediaData(prisma: PrismaClient): Promise<void> {
   await prisma.attributeValue.deleteMany({});
   await prisma.attribute.deleteMany({});
   await prisma.category.deleteMany({});
+  // DD-PROD-LINE-01: product_lines references brands and media with RESTRICT.
+  await prisma.productLineImport.deleteMany({});
+  await prisma.productLine.deleteMany({});
   await prisma.brand.deleteMany({});
+  await prisma.media.deleteMany({});
 }
 
 /** Installs an in-memory-storage runtime over the ephemeral database. */

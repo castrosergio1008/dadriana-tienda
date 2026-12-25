@@ -142,6 +142,55 @@ export type AdminVariantDto = {
   position: number;
 };
 
+// --- DD-PROD-LINE-01 product lines (client-safe contract) -------------------
+
+export type LineBannerDto = {
+  url: string;
+  alt: string;
+  mediaId: string;
+  width: number;
+  height: number;
+};
+
+/** Public allowlist: no deletedAt, storageKey, brandId internals or audit fields. */
+export type ProductLinePublicDto = {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  banner: LineBannerDto | null;
+  seoTitle: string | null;
+  seoDescription: string | null;
+};
+
+/** Admin projection adds operational fields. */
+export type ProductLineDto = ProductLinePublicDto & {
+  brandId: string;
+  isActive: boolean;
+  position: number;
+  productCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ProductLineListResponse = { items: ProductLineDto[]; nextCursor: string | null };
+
+export type ProductLineMutationBody = {
+  slug?: string;
+  name: string;
+  description?: string | null;
+  bannerMediaId?: string | null;
+  bannerAlt?: string | null;
+  isActive?: boolean;
+  position?: number;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  brandId?: string | null;
+};
+
+/** Minimal line reference embedded in product projections. */
+export type ProductLineRefDto = Pick<ProductLinePublicDto, 'id' | 'slug' | 'name'>;
+
 export type ProductDto = {
   id: string;
   slug: string;
@@ -150,6 +199,9 @@ export type ProductDto = {
   brand: string;
   brandId?: string | null;
   brandName?: string;
+  /** DD-PROD-LINE-01 PL-M1: optional line assignment, omitted when not selected. */
+  lineId?: string | null;
+  line?: ProductLineRefDto | null;
   shortDescription: string | null;
   description: string | null;
   /** Replaces `howToUse` (DD-CAT-02 expand/contract). */
@@ -266,6 +318,13 @@ export const ADMIN_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   INVALID_REVIEW_STATUS: 'El estado de la opinión no es válido.',
   REVIEWS_DISABLED: 'Las opiniones están desactivadas.',
   REVIEWS_UNAVAILABLE: 'No se pudo procesar la opinión. Inténtalo de nuevo.',
+  // DD-PROD-LINE-01 §4.5: product-line error codes.
+  LINE_NOT_FOUND: 'No se encontró la línea indicada.',
+  LINE_IN_USE: 'La línea tiene productos asignados y no se puede eliminar.',
+  LINE_BRAND_MISMATCH: 'La línea no pertenece a la marca del producto.',
+  LINE_SLUG_CONFLICT: 'Ya existe una línea con ese slug.',
+  INVALID_LINE: 'Los datos de la línea no son válidos.',
+  MEDIA_NOT_FOUND: 'No se encontró el medio indicado.',
   INTERNAL: 'Ocurrió un error interno. Inténtalo de nuevo.',
 };
 

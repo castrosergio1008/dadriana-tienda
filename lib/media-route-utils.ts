@@ -320,6 +320,9 @@ function uniqueTargetFields(error: unknown): string[] {
     if (value.includes('products_slug_key') || value.includes('products_slug')) {
       fields.add('slug');
     }
+    if (value.includes('product_lines_slug_key') || value.includes('product_lines_slug')) {
+      fields.add('slug');
+    }
     if (value.includes('idempotencyKey')) fields.add('idempotencyKey');
   }
   return [...fields];

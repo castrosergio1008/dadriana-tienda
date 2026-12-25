@@ -9,6 +9,7 @@ import { jsonAdminRequest } from '@/lib/admin-api';
 const NAV_ITEMS = [
   { href: '/admin', label: 'Resumen' },
   { href: '/admin/products', label: 'Productos' },
+  { href: '/admin/lines', label: 'Líneas' },
   { href: '/admin/reviews', label: 'Opiniones' },
   { href: '/admin/media', label: 'Medios' },
   { href: '/admin/home', label: 'Home' },

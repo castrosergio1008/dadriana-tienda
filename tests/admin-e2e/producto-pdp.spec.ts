@@ -140,6 +140,9 @@ test.beforeEach(async () => {
   await prisma.category.deleteMany({});
   await prisma.attributeValue.deleteMany({});
   await prisma.attribute.deleteMany({});
+  // DD-PROD-LINE-01: product_lines references brands with RESTRICT.
+  await prisma.productLineImport.deleteMany({});
+  await prisma.productLine.deleteMany({});
   await prisma.brand.deleteMany({});
   await prisma.media.deleteMany({});
   await prisma.adminSession.deleteMany({});

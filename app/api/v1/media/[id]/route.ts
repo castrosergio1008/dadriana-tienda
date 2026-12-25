@@ -151,8 +151,13 @@ export async function DELETE(
     if (existing === null) {
       throw new ApiError(404, 'NOT_FOUND', 'The media item was not found.');
     }
-    // OB-8: an assigned medium must be detached before deletion.
-    assertMediaNotAssigned(existing.assignments.length);
+    // OB-8 / DD-PROD-LINE-01 RF-PL-09: an assigned medium or a line banner
+    // must be detached before deletion. Check the banner FK before touching
+    // storage so the object is never deleted while a line still references it.
+    const bannerCount = await runtime.prisma.productLine.count({
+      where: { bannerMediaId: id },
+    });
+    assertMediaNotAssigned(existing.assignments.length + bannerCount);
 
     // SEC-011: honour CF-Connecting-IP only when the request provably entered
     // through Cloudflare, exactly like the other mutations.
@@ -195,9 +200,12 @@ export async function DELETE(
     try {
       await runtime.prisma.$transaction(async (tx) => {
         // Re-check inside the transaction: closes the check-then-act window
-        // between the read above and the row delete.
-        const assigned = await tx.mediaAssignment.count({ where: { mediaId: id } });
-        assertMediaNotAssigned(assigned);
+        // between the read above and the row delete, including line banners.
+        const [assigned, banners] = await Promise.all([
+          tx.mediaAssignment.count({ where: { mediaId: id } }),
+          tx.productLine.count({ where: { bannerMediaId: id } }),
+        ]);
+        assertMediaNotAssigned(assigned + banners);
         await tx.media.delete({ where: { id } });
         await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
           action: 'media.delete',

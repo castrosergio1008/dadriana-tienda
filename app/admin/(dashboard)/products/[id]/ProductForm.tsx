@@ -16,6 +16,9 @@ import {
   type MediaListResponse,
   type ProductDto,
   type ProductGalleryResponse,
+  type ProductLineDto,
+  type ProductLineListResponse,
+  type ProductLineRefDto,
 } from '@/lib/admin-api';
 import {
   addGalleryItem,
@@ -39,6 +42,8 @@ export function ProductForm({ id }: { id: string }) {
   const [form, setForm] = useState<ProductFormState | null>(null);
   const [gallery, setGallery] = useState<GalleryItemDto[]>([]);
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
+  const [lines, setLines] = useState<ProductLineDto[]>([]);
+  const [currentLine, setCurrentLine] = useState<ProductLineRefDto | null>(null);
   const [serverPublished, setServerPublished] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -51,25 +56,36 @@ export function ProductForm({ id }: { id: string }) {
     const load = async () => {
       setLoading(true);
       try {
-        const [productResponse, mediaResponse] = await Promise.all([
+        const [productResponse, mediaResponse, linesResponse] = await Promise.all([
           fetch(`/api/v1/products/${id}`, { signal: controller.signal }),
           fetch('/api/v1/media?limit=100', { signal: controller.signal }),
+          fetch('/api/v1/lines?status=active&limit=100', { signal: controller.signal }),
         ]);
         const productPayload = await parseApiResponse<ProductDto>(productResponse);
         const mediaPayload = await parseApiResponse<MediaListResponse>(mediaResponse);
-        if (!productPayload.ok || !mediaPayload.ok) {
-          setError(
-            apiErrorMessage(
-              !productPayload.ok ? productPayload : mediaPayload,
-              'No se pudo cargar el producto.',
-            ),
-          );
+        const linesPayload = await parseApiResponse<ProductLineListResponse>(linesResponse);
+        const failed = !productPayload.ok
+          ? productPayload
+          : !mediaPayload.ok
+            ? mediaPayload
+            : !linesPayload.ok
+              ? linesPayload
+              : null;
+        if (failed !== null) {
+          setError(apiErrorMessage(failed, 'No se pudo cargar el producto.'));
           return;
         }
-        setForm(productFormStateFromDto(productPayload.data));
+        if (!productPayload.ok || !mediaPayload.ok || !linesPayload.ok) return;
+        setForm({
+          ...productFormStateFromDto(productPayload.data),
+          // The form always manages `lineId`; `null` means "Sin línea".
+          lineId: productPayload.data.lineId ?? null,
+        });
         setGallery(productPayload.data.gallery);
         setServerPublished(productPayload.data.published);
         setMediaItems(mediaPayload.data.items);
+        setLines(linesPayload.data.items);
+        setCurrentLine(productPayload.data.line ?? null);
       } catch {
         if (!controller.signal.aborted) setError('No se pudo cargar el producto.');
       } finally {
@@ -81,7 +97,19 @@ export function ProductForm({ id }: { id: string }) {
   }, [id]);
 
   const updateField = <K extends keyof ProductFormState>(field: K, value: ProductFormState[K]) => {
-    setForm((current) => (current === null ? current : { ...current, [field]: value }));
+    setForm((current) => {
+      if (current === null) return current;
+      // A line belongs to the product's brand: if the operator edits the brand
+      // text to another brand, clear the line so the save cannot fail with
+      // `LINE_BRAND_MISMATCH`.
+      if (field === 'brand' && typeof value === 'string') {
+        const resolved = current.brandName?.trim() ?? '';
+        if (resolved.length > 0 && value.trim() !== resolved) {
+          return { ...current, brand: value, lineId: null };
+        }
+      }
+      return { ...current, [field]: value };
+    });
   };
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
@@ -159,6 +187,18 @@ export function ProductForm({ id }: { id: string }) {
       ? // BigInt, never Number: prices above 2^53 cents would lose precision.
         formatPriceCents(BigInt(form.priceCents), form.currency)
       : null;
+  // DD-PROD-LINE-01 §4.6: only active lines of the product's brand can be
+  // assigned; a product without a resolved brand cannot hold a line (DB CHECK).
+  const linesForBrand =
+    form.brandId === null || form.brandId === undefined
+      ? []
+      : lines.filter((line) => line.brandId === form.brandId);
+  const selectedLineId = form.lineId ?? null;
+  const selectedLineInOptions = linesForBrand.some((line) => line.id === selectedLineId);
+  const lineHint =
+    form.brandId === null || form.brandId === undefined
+      ? 'Guarda primero la marca del producto para poder asignar una línea.'
+      : 'Solo se muestran las líneas activas de la marca del producto.';
 
   return (
     <form
@@ -256,6 +296,36 @@ export function ProductForm({ id }: { id: string }) {
               {serverPublished
                 ? 'El slug de un producto publicado no puede cambiar.'
                 : 'Solo se puede cambiar mientras el producto esté en borrador.'}
+            </p>
+          </div>
+          <div className="grid gap-1.5 md:col-span-2">
+            <label htmlFor="lineId" className={labelClass}>
+              Línea
+            </label>
+            <select
+              id="lineId"
+              value={selectedLineId ?? ''}
+              disabled={linesForBrand.length === 0 && selectedLineId === null}
+              onChange={(event) =>
+                updateField('lineId', event.target.value === '' ? null : event.target.value)
+              }
+              aria-describedby="lineId-hint"
+              className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-60`}
+            >
+              <option value="">Sin línea</option>
+              {linesForBrand.map((line) => (
+                <option key={line.id} value={line.id}>
+                  {line.name}
+                </option>
+              ))}
+              {selectedLineId !== null && !selectedLineInOptions ? (
+                <option value={selectedLineId}>
+                  {currentLine !== null ? `${currentLine.name} (sin cambios)` : 'Línea asignada (sin cambios)'}
+                </option>
+              ) : null}
+            </select>
+            <p id="lineId-hint" className="text-xs text-ink/70">
+              {lineHint}
             </p>
           </div>
           <div className="grid gap-1.5">

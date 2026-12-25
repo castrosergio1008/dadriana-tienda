@@ -9,6 +9,8 @@ import {
   jsonAdminRequest,
   parseApiResponse,
   type ProductDto,
+  type ProductLineDto,
+  type ProductLineListResponse,
   type ProductListResponse,
 } from '@/lib/admin-api';
 import type { ProductListStatus } from '@/lib/product-pagination';
@@ -45,13 +47,15 @@ function displayPrice(product: ProductDto): string {
   return resolveDisplayPrice(null, product.priceLabel, product.currency ?? 'COP') ?? '—';
 }
 
-export function ProductsList() {
+export function ProductsList({ initialLine = '' }: { initialLine?: string }) {
   const router = useRouter();
   const [items, setItems] = useState<ProductDto[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [status, setStatus] = useState<ProductListStatus>('all');
   const [query, setQuery] = useState('');
   const [searchInput, setSearchInput] = useState('');
+  const [lineFilter, setLineFilter] = useState(initialLine);
+  const [lines, setLines] = useState<ProductLineDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +65,7 @@ export function ProductsList() {
   const [createName, setCreateName] = useState('');
   const [createBrand, setCreateBrand] = useState('');
   const [createPriceLabel, setCreatePriceLabel] = useState('');
+  const [createLineId, setCreateLineId] = useState('');
   const [creatingBusy, setCreatingBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -73,12 +78,14 @@ export function ProductsList() {
       cursor: string | null,
       activeStatus: ProductListStatus,
       activeQuery: string,
+      activeLine: string,
       append: boolean,
       signal?: AbortSignal,
     ) => {
       const params = new URLSearchParams({ limit: String(PAGE_LIMIT) });
       if (activeStatus !== 'all') params.set('status', activeStatus);
       if (activeQuery.length > 0) params.set('q', activeQuery);
+      if (activeLine.length > 0) params.set('line', activeLine);
       if (cursor !== null) params.set('cursor', cursor);
       const response = await fetch(`/api/v1/products?${params.toString()}`, { signal });
       const payload = await parseApiResponse<ProductListResponse>(response);
@@ -96,14 +103,25 @@ export function ProductsList() {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    load(null, status, query, false, controller.signal)
+    load(null, status, query, lineFilter, false, controller.signal)
       .catch(() => undefined)
       .finally(() => {
         // A superseded request must not clear the loading state of the new one.
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [status, query, load]);
+  }, [status, query, lineFilter, load]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/v1/lines?status=active&limit=100', { signal: controller.signal })
+      .then((response) => parseApiResponse<ProductLineListResponse>(response))
+      .then((payload) => {
+        if (!controller.signal.aborted && payload.ok) setLines(payload.data.items);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
 
   const onSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -165,6 +183,19 @@ export function ProductsList() {
     }
   };
 
+  const onLineFilterChange = (nextLine: string) => {
+    setLineFilter(nextLine);
+    setStatusMessage(null);
+    // Reflect the filter in the URL so `?line=<slug>` can be shared/reloaded.
+    const params = new URLSearchParams();
+    if (nextLine.length > 0) params.set('line', nextLine);
+    const suffix = params.toString();
+    router.replace(
+      suffix.length > 0 ? `/admin/products?${suffix}` : '/admin/products',
+      { scroll: false },
+    );
+  };
+
   const createProduct = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setCreatingBusy(true);
@@ -176,6 +207,7 @@ export function ProductsList() {
           name: createName,
           brand: createBrand,
           priceLabel: createPriceLabel,
+          ...(createLineId.length > 0 ? { lineId: createLineId } : {}),
         }),
       );
       const payload = await parseApiResponse<ProductDto>(response);
@@ -187,6 +219,7 @@ export function ProductsList() {
       setCreateName('');
       setCreateBrand('');
       setCreatePriceLabel('');
+      setCreateLineId('');
       router.push(`/admin/products/${payload.data.id}`);
       router.refresh();
     } catch {
@@ -242,7 +275,7 @@ export function ProductsList() {
           >
             Nuevo producto
           </h2>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-4">
             <div className="grid gap-1.5">
               <label htmlFor="create-name" className="text-sm font-medium text-ink">
                 Nombre
@@ -285,6 +318,24 @@ export function ProductsList() {
                 className="rounded-small border border-surface-alt bg-white px-3 py-2 text-ink"
               />
             </div>
+            <div className="grid gap-1.5">
+              <label htmlFor="create-line" className="text-sm font-medium text-ink">
+                Línea (opcional)
+              </label>
+              <select
+                id="create-line"
+                value={createLineId}
+                onChange={(event) => setCreateLineId(event.target.value)}
+                className="rounded-small border border-surface-alt bg-white px-3 py-2 text-ink"
+              >
+                <option value="">Sin línea</option>
+                {lines.map((line) => (
+                  <option key={line.id} value={line.id}>
+                    {line.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           {createError !== null ? (
             <p role="alert" className="rounded-small bg-surface-alt px-3 py-2 text-sm text-ink">
@@ -303,7 +354,7 @@ export function ProductsList() {
         </form>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-[1fr_220px]">
+      <div className="grid gap-3 sm:grid-cols-[1fr_220px] lg:grid-cols-[1fr_220px_220px]">
         <form onSubmit={onSearchSubmit} role="search" className="grid gap-1.5">
           <label htmlFor="product-search" className="text-sm font-medium text-ink">
             Buscar
@@ -345,6 +396,25 @@ export function ProductsList() {
             ))}
           </select>
         </div>
+        <div className="grid gap-1.5">
+          <label htmlFor="line-filter" className="text-sm font-medium text-ink">
+            Filtrar por línea
+          </label>
+          <select
+            id="line-filter"
+            value={lineFilter}
+            onChange={(event) => onLineFilterChange(event.target.value)}
+            className="rounded-small border border-surface-alt bg-white px-3 py-2 text-ink"
+          >
+            <option value="">Todas las líneas</option>
+            <option value="none">Sin línea</option>
+            {lines.map((line) => (
+              <option key={line.id} value={line.slug}>
+                {line.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {loading ? (
@@ -355,11 +425,12 @@ export function ProductsList() {
         </p>
       ) : (
         <div className="overflow-x-auto rounded-card border border-surface-alt bg-white shadow-soft">
-          <table className="min-w-[820px] w-full text-left text-sm">
+          <table className="min-w-[940px] w-full text-left text-sm">
             <thead>
               <tr className="border-b border-surface-alt text-ink/70">
                 <th scope="col" className="px-4 py-3 font-medium">Nombre</th>
                 <th scope="col" className="px-4 py-3 font-medium">Marca</th>
+                <th scope="col" className="px-4 py-3 font-medium">Línea</th>
                 <th scope="col" className="px-4 py-3 font-medium">Slug</th>
                 <th scope="col" className="px-4 py-3 font-medium">Precio</th>
                 <th scope="col" className="px-4 py-3 font-medium">Estado</th>
@@ -375,6 +446,7 @@ export function ProductsList() {
                   <tr key={product.id} className="border-b border-surface-alt last:border-0">
                     <td className="px-4 py-3 font-medium text-ink">{product.name}</td>
                     <td className="px-4 py-3 text-ink">{displayBrand(product)}</td>
+                    <td className="px-4 py-3 text-ink">{product.line?.name ?? '—'}</td>
                     <td className="px-4 py-3 text-ink/70">{product.slug}</td>
                     <td className="px-4 py-3 text-ink">{displayPrice(product)}</td>
                     <td className="px-4 py-3 text-ink">{statusLabel(product)}</td>
@@ -462,7 +534,7 @@ export function ProductsList() {
             disabled={loadingMore}
             onClick={() => {
               setLoadingMore(true);
-              load(nextCursor, status, query, true)
+              load(nextCursor, status, query, lineFilter, true)
                 .catch(() => undefined)
                 .finally(() => setLoadingMore(false));
             }}

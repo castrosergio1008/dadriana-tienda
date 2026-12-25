@@ -64,6 +64,12 @@ export type ApiErrorCode =
   | 'INVALID_REVIEW_STATUS'
   | 'REVIEWS_DISABLED'
   | 'REVIEWS_UNAVAILABLE'
+  | 'LINE_NOT_FOUND'
+  | 'LINE_IN_USE'
+  | 'LINE_BRAND_MISMATCH'
+  | 'LINE_SLUG_CONFLICT'
+  | 'INVALID_LINE'
+  | 'MEDIA_NOT_FOUND'
   | 'INTERNAL';
 
 export type ErrorEnvelope = {

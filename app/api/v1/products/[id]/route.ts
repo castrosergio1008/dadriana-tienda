@@ -19,6 +19,7 @@ import {
   type ProductRow,
 } from '@/lib/product-catalog';
 import { isMediaUuid } from '@/lib/media-content';
+import { resolveProductLineForProduct } from '@/lib/product-lines';
 import {
   assertMediaAdminEnabled,
   authenticateMutation,
@@ -45,6 +46,7 @@ type AuditProduct = Pick<
   | 'brand'
   | 'brandId'
   | 'brandName'
+  | 'lineId'
   | 'shortDescription'
   | 'description'
   | 'instructions'
@@ -67,8 +69,9 @@ type AuditProduct = Pick<
 
 function auditSnapshot(row: AuditProduct): Record<string, unknown> {
   const snapshot: Record<string, unknown> = { ...row };
-  // The relation payload is not part of the audit state.
+  // Relation payloads are not part of the audit state.
   delete snapshot.brandRef;
+  delete snapshot.line;
   snapshot.priceCents = row.priceCents == null ? null : row.priceCents.toString();
   snapshot.publishedAt = row.publishedAt ? row.publishedAt.toISOString() : null;
   return snapshot;
@@ -76,6 +79,7 @@ function auditSnapshot(row: AuditProduct): Record<string, unknown> {
 
 type LiveProductRow = ProductModel & {
   brandRef: { id: string; name: string } | null;
+  line: { id: string; slug: string; name: string } | null;
 };
 
 function isLive(row: LiveProductRow | null): row is LiveProductRow {
@@ -85,7 +89,10 @@ function isLive(row: LiveProductRow | null): row is LiveProductRow {
 async function findLiveProduct(prisma: PrismaClient, id: string): Promise<LiveProductRow | null> {
   return prisma.product.findUnique({
     where: { id },
-    include: { brandRef: { select: { id: true, name: true } } },
+    include: {
+      brandRef: { select: { id: true, name: true } },
+      line: { select: { id: true, slug: true, name: true } },
+    },
   });
 }
 
@@ -97,6 +104,8 @@ async function toLiveProductDto(
   return toProductDto({
     ...row,
     brandName: row.brandRef?.name ?? row.brand,
+    lineId: row.lineId,
+    line: row.line,
     gallery: galleries.get(row.slug) ?? [],
   });
 }
@@ -185,7 +194,8 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
     const { id } = await context.params;
     requireProductId(id);
 
-    const payload = parseProductPatchPayload(await readJsonBody(request));
+    const rawBody = await readJsonBody(request);
+    const payload = parseProductPatchPayload(rawBody);
     if (payload instanceof ProductContentError) throw productApiError(payload);
 
     const existing = await findLiveProduct(runtime.prisma, id);
@@ -211,7 +221,10 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       }
     }
 
-    const updateData: Prisma.ProductUpdateInput = {};
+    // Unchecked scalar input avoids Prisma's relation-write side effect on the
+    // composite (lineId, brandId) FK: `line: { disconnect: true }` would clear
+    // the shared `brandId` column together with `lineId`.
+    const updateData: Prisma.ProductUncheckedUpdateInput = {};
     if (payload.name !== undefined) updateData.name = payload.name;
     if (payload.shortDescription !== undefined) {
       updateData.shortDescription = payload.shortDescription;
@@ -254,11 +267,59 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
 
     try {
       await runtime.prisma.$transaction(async (tx) => {
+        let effectiveBrandId = existing.brandId;
         if (payload.brandId !== undefined || payload.brand !== undefined) {
           const brand = await resolveBrand(tx, payload);
+          effectiveBrandId = brand.id;
           updateData.brand = brand.name;
-          updateData.brandRef = { connect: { id: brand.id } };
+          updateData.brandId = brand.id;
+        } else if (
+          payload.lineId !== undefined &&
+          payload.lineId !== null &&
+          effectiveBrandId === null
+        ) {
+          // Legacy product without a structured brand: resolve it from its
+          // legacy text so the composite (lineId, brandId) FK is satisfiable.
+          const brand = await resolveBrand(tx, { brand: existing.brand });
+          effectiveBrandId = brand.id;
+          updateData.brandId = brand.id;
         }
+
+        if (payload.lineId !== undefined && payload.lineId !== null) {
+          if (effectiveBrandId === null) {
+            throw new ApiError(
+              409,
+              'LINE_BRAND_MISMATCH',
+              'The product has no brand for a line assignment.',
+            );
+          }
+          const resolvedLineId = await resolveProductLineForProduct(
+            tx,
+            payload.lineId,
+            effectiveBrandId,
+          );
+          updateData.lineId = resolvedLineId;
+        } else if (payload.lineId === null) {
+          updateData.lineId = null;
+        } else if (
+          effectiveBrandId !== null &&
+          effectiveBrandId !== existing.brandId &&
+          existing.lineId !== null
+        ) {
+          // The composite FK ties the current line to the previous brand.
+          const lineForNewBrand = await tx.productLine.findFirst({
+            where: { id: existing.lineId, brandId: effectiveBrandId, deletedAt: null },
+            select: { id: true },
+          });
+          if (lineForNewBrand === null) {
+            throw new ApiError(
+              409,
+              'LINE_BRAND_MISMATCH',
+              'Reassign or clear the line before changing the product brand.',
+            );
+          }
+        }
+
         const categoryIds = payload.categoryIds;
         if (categoryIds !== undefined) {
           if (categoryIds.length > 0) {
@@ -373,7 +434,10 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
 
         const refreshedInTx = await tx.product.findUnique({
           where: { id },
-          include: { brandRef: { select: { id: true, name: true } } },
+          include: {
+            brandRef: { select: { id: true, name: true } },
+            line: { select: { id: true, slug: true, name: true } },
+          },
         });
         await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
           action,

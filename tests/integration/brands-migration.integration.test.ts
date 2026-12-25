@@ -250,6 +250,14 @@ describe('M1 brands migration', () => {
     await executeSql(backfillOnly());
     expect(await countNullBrandIds()).toBe(0);
 
+    // DD-PROD-LINE-01 PL-M1 adds a FK from product_lines to brands, so the
+    // historical brands down.sql first needs the dependent PL-M1 objects gone.
+    const plDown = readFileSync(
+      new URL('../../prisma/migrations/20261223000001_add_product_lines/down.sql', import.meta.url),
+      'utf8',
+    );
+    await executeSql(plDown);
+
     await executeSql(readMigrationFile('down.sql'));
 
     expect(await tableExists('brands')).toBe(false);
@@ -270,5 +278,8 @@ describe('M1 brands migration', () => {
       'l-or-al',
       'sin-marca',
     ]);
+
+    // Restore the complete current schema (including PL-M1) for later suites.
+    await applyMediaSchema(prisma);
   });
 });

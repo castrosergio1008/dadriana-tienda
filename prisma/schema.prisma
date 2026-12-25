@@ -58,6 +58,7 @@ model Media {
   updatedAt      DateTime @updatedAt
 
   assignments MediaAssignment[]
+  lineBanners  ProductLine[]
 
   @@index([bytes]) // feeds the CI image-weight budget
   @@map("media")
@@ -151,9 +152,74 @@ model Brand {
   deletedAt DateTime? @map("deleted_at")
 
   products Product[]
+  lines    ProductLine[]
 
   @@index([isActive, position], map: "brands_is_active_position_idx")
   @@map("brands")
+}
+
+/// DD-PROD-LINE-01 PL-M1: commercial collection of products owned by one brand.
+/// `slug` has NO `@unique`: its uniqueness is a PARTIAL unique index in SQL
+/// (`product_lines_slug_key WHERE deleted_at IS NULL`) so a logically deleted
+/// line frees its slug for reuse (D-V2-12), exactly like `brands`/`categories`.
+/// The composite FK from `products("lineId", "brandId")`, the CHECK constraint
+/// (`products_line_brand_check`) and the partial slug index are SQL-only and
+/// managed by the migration. The PL/pgSQL promoter
+/// `catalog_promote_product_lines(integer)` is also SQL-only: Prisma cannot
+/// represent PL/pgSQL functions, so it lives exclusively in the migration.
+///
+/// Decision of the Comandante (Release 1 CI gate): `product_line_import` is
+/// modeled here so `prisma migrate diff` is empty. Its pending index deviates
+/// minimally from DD §4.4: a regular `("processedAt", "lineSlug")` index
+/// replaces the partial `("lineSlug") WHERE "processedAt" IS NULL` index so
+/// Prisma can represent it exactly (`@@index`), keeping the CI gate green.
+model ProductLine {
+  id             String    @id @default(uuid()) @db.Uuid
+  brandId        String    @db.Uuid
+  slug           String    @db.VarChar(140)
+  name           String    @db.VarChar(140)
+  description    String?   @db.Text
+  bannerMediaId  String?   @db.Uuid
+  bannerAlt      String?   @map("bannerAlt") @db.VarChar(255)
+  isActive       Boolean   @default(true) @map("is_active")
+  position       Int       @default(0)
+  seoTitle       String?   @map("seo_title") @db.VarChar(200)
+  seoDescription String?   @map("seo_description") @db.VarChar(400)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  brand    Brand     @relation(fields: [brandId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  banner   Media?    @relation(fields: [bannerMediaId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  products Product[] @relation("ProductLineProducts")
+
+  @@unique([id, brandId], map: "product_lines_id_brandId_key")
+  @@index([brandId, isActive, position], map: "product_lines_brandId_is_active_position_idx")
+  @@index([bannerMediaId], map: "product_lines_bannerMediaId_idx")
+  @@map("product_lines")
+}
+
+/// DD-PROD-LINE-01 PL-M1: operational staging table for the incremental
+/// 33-line / 103-product load. Promoted in batches by the SQL-only PL/pgSQL
+/// function `catalog_promote_product_lines(integer)` (not representable in
+/// Prisma; managed exclusively by the migration).
+/// Decision of the Comandante: `product_line_import_pending_idx` is a plain
+/// `("processedAt", "lineSlug")` index instead of DD §4.4's partial
+/// `("lineSlug") WHERE "processedAt" IS NULL` so the Prisma schema matches
+/// the migration exactly and `prisma migrate diff` stays empty (CI gate).
+model ProductLineImport {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  brandSlug   String?   @db.VarChar(120)
+  lineSlug    String    @db.VarChar(140)
+  lineName    String    @db.VarChar(140)
+  description String?   @db.Text
+  position    Int       @default(0)
+  productSlug String?   @db.VarChar(180)
+  processedAt DateTime? @db.Timestamp(3)
+  error       String?   @db.VarChar(255)
+
+  @@index([processedAt, lineSlug], map: "product_line_import_pending_idx")
+  @@map("product_line_import")
 }
 
 /// DD-CAT-V2 section 4.4 M2: category tree (max depth 5). `slug` has NO
@@ -339,6 +405,12 @@ model Product {
   // brand in use can never be removed by a cascade.
   brandId          String?   @db.Uuid
   brandRef         Brand?    @relation(fields: [brandId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  // DD-PROD-LINE-01 PL-M1: nullable line assignment for the incremental load.
+  // The composite FK (`products_lineId_brandId_fkey`), the CHECK constraint
+  // (`products_line_brand_check`) and the partial line slug unique index are
+  // SQL-only and managed by the migration.
+  lineId           String?   @db.Uuid
+  line             ProductLine? @relation("ProductLineProducts", fields: [lineId, brandId], references: [id, brandId], onDelete: Restrict, onUpdate: Restrict)
   // DD-CAT-03 section 4: enriched card aggregates. Maintained by the review
   // moderation flow (`lib/reviews.ts`) and the seed; the admin never edits them.
   ratingAverage    Float?
@@ -359,6 +431,7 @@ model Product {
 
   @@index([published, available])
   @@index([brandId])
+  @@index([lineId], map: "products_lineId_idx")
   // DD-CAT-V2 M4: publication feed order.
   @@index([published, publishedAt(sort: Desc)], map: "products_published_publishedAt_idx")
   @@index([skinTypes], type: Gin, map: "products_skinTypes_gin")
