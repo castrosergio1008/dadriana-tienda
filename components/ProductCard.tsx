@@ -130,10 +130,10 @@ export function ProductCard({ product, showPrice = false, variant = 'card' }: Pr
   return (
     <article
       className={[
-        'group relative flex h-full w-full flex-col overflow-hidden rounded-card bg-white transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5',
+        'group relative flex h-full w-full flex-col overflow-hidden rounded-card bg-white transition-[transform,box-shadow] duration-300 ease-out hover:-translate-y-2 motion-reduce:transition-none motion-reduce:hover:transform-none',
         natural
-          ? 'border border-transparent shadow-none hover:shadow-[0_8px_24px_rgba(18,63,51,0.08)]'
-          : 'border border-surface-alt shadow-soft hover:shadow-[0_12px_32px_rgba(18,63,51,0.12)]',
+          ? 'border border-transparent shadow-none hover:shadow-[0_16px_36px_rgba(18,63,51,0.14)]'
+          : 'border border-surface-alt shadow-soft hover:shadow-[0_20px_44px_rgba(18,63,51,0.18)]',
       ].join(' ')}
     >
       {imageSource ? (
@@ -144,7 +144,8 @@ export function ProductCard({ product, showPrice = false, variant = 'card' }: Pr
             fill
             sizes="(min-width: 1024px) 270px, (min-width: 768px) 30vw, 45vw"
             className={[
-              'object-cover transition-opacity duration-300 motion-reduce:transition-none',
+              'object-cover transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none',
+              'group-hover:scale-[1.04] group-focus-within:scale-[1.04] motion-reduce:group-hover:scale-100 motion-reduce:group-focus-within:scale-100',
               canSwapImage ? 'group-hover:opacity-0 group-focus-within:opacity-0' : '',
             ].join(' ')}
           />
@@ -155,7 +156,7 @@ export function ProductCard({ product, showPrice = false, variant = 'card' }: Pr
               aria-hidden="true"
               fill
               sizes="(min-width: 1024px) 270px, (min-width: 768px) 30vw, 45vw"
-              className="object-cover opacity-0 transition-opacity duration-300 motion-reduce:transition-none group-hover:opacity-100 group-focus-within:opacity-100"
+              className="object-cover opacity-0 transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none group-hover:opacity-100 group-hover:scale-[1.04] group-focus-within:opacity-100 group-focus-within:scale-[1.04] motion-reduce:group-hover:scale-100 motion-reduce:group-focus-within:scale-100"
             />
           ) : null}
           {/* Out of stock dims the media without hiding it (DD-CAT-03 §6). */}
