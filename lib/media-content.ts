@@ -112,6 +112,9 @@ export type MediaAssignmentRowLike = {
   productId?: string | null;
 };
 
+/** DD-MEDIA-02: compact folder reference embedded in MediaDto. */
+export type MediaFolderRef = { id: string; name: string; slug: string };
+
 export type MediaRow = {
   id: string;
   url: string;
@@ -121,6 +124,8 @@ export type MediaRow = {
   bytes: number;
   checksum: string;
   alt: string | null;
+  /** DD-MEDIA-02: present when the row was loaded with the folder relation. */
+  folder?: MediaFolderRef | null;
   assignments?: readonly MediaAssignmentRowLike[] | null;
 };
 
@@ -133,6 +138,8 @@ export type MediaDto = {
   bytes: number;
   checksum: string;
   alt: string | null;
+  /** DD-MEDIA-02: organizational folder; null = "Sin carpeta". Omitted by legacy mappers. */
+  folder?: MediaFolderRef | null;
   /**
    * The assignment relevant to the request: when the list is filtered by a
    * slot this is that slot's assignment, otherwise the first deterministic one.
@@ -323,6 +330,16 @@ export function toMediaDto(row: MediaRow, options: MediaDtoOptions = {}): MediaD
     bytes: row.bytes,
     checksum: row.checksum,
     alt: row.alt,
+    // DD-MEDIA-02: emit `folder` only when the row carried the relation, so
+    // legacy unit tests that don't select it keep the original key set.
+    ...('folder' in row
+      ? {
+          folder:
+            row.folder === null || row.folder === undefined
+              ? null
+              : { id: row.folder.id, name: row.folder.name, slug: row.folder.slug },
+        }
+      : {}),
     assignment: assignmentRow ? toAssignmentDto(assignmentRow) : null,
     assignments: sortedAssignments.map((item) => toAssignmentDto(item)),
   };

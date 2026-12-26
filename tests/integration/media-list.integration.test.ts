@@ -27,6 +27,7 @@ type ListPayload = {
       bytes: number;
       checksum: string;
       alt: string | null;
+      folder?: { id: string; name: string; slug: string } | null;
       assignment: { slot: string; position: number; refKey: string | null; alt: string | null } | null;
       assignments: Array<{
         slot: string;
@@ -154,6 +155,7 @@ describe('GET /api/v1/media', () => {
         'assignments',
         'bytes',
         'checksum',
+        'folder',
         'height',
         'id',
         'mimeType',

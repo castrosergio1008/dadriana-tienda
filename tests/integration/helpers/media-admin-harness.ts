@@ -37,6 +37,7 @@ export async function applyMediaSchema(prisma: PrismaClient): Promise<void> {
     '20261218000005_add_media_assignment_product_id/migration.sql',
     '20261217000000_add_product_card_fields/migration.sql',
     '20261223000001_add_product_lines/migration.sql',
+    '20261225120000_add_media_folders/migration.sql',
   ];
   // Children first: media_assignments/product_variants reference products, and
   // the join/reference tables reference their parents. `products` is dropped
@@ -57,6 +58,7 @@ export async function applyMediaSchema(prisma: PrismaClient): Promise<void> {
     DROP TABLE IF EXISTS "product_line_import";
     DROP TABLE IF EXISTS "product_lines";
     DROP TABLE IF EXISTS "brands" CASCADE;
+    DROP TABLE IF EXISTS "media_folders" CASCADE;
     DROP TABLE IF EXISTS "media" CASCADE;
     DROP TABLE IF EXISTS "admin_sessions" CASCADE;
     DROP TABLE IF EXISTS "admin_audit" CASCADE;
@@ -110,6 +112,9 @@ export async function resetMediaData(prisma: PrismaClient): Promise<void> {
   await prisma.productLine.deleteMany({});
   await prisma.brand.deleteMany({});
   await prisma.media.deleteMany({});
+  // DD-MEDIA-02: media.folderId references media_folders with RESTRICT, so
+  // folders are cleared strictly after media.
+  await prisma.mediaFolder.deleteMany({});
 }
 
 /** Installs an in-memory-storage runtime over the ephemeral database. */

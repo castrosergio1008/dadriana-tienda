@@ -70,6 +70,10 @@ export type ApiErrorCode =
   | 'LINE_SLUG_CONFLICT'
   | 'INVALID_LINE'
   | 'MEDIA_NOT_FOUND'
+  | 'FOLDER_NOT_FOUND'
+  | 'FOLDER_IN_USE'
+  | 'FOLDER_SLUG_CONFLICT'
+  | 'INVALID_FOLDER'
   | 'INTERNAL';
 
 export type ErrorEnvelope = {

@@ -27,6 +27,8 @@ export type MediaListQuery = {
   limit: number;
   cursor: MediaCursor | null;
   slot: MediaSlotValue | null;
+  /** DD-MEDIA-02: raw folder filter (`slug`, `none`, or null when absent). */
+  folder: string | null;
 };
 
 function parseLimit(value: string | null): number {
@@ -96,10 +98,17 @@ export function decodeMediaCursor(value: string | null): MediaCursor | null {
   return { createdAt, id };
 }
 
+function parseFolderFilter(value: string | null): string | null {
+  if (value === null) return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 export function parseMediaListQuery(searchParams: URLSearchParams): MediaListQuery {
   return {
     limit: parseLimit(searchParams.get('limit')),
     cursor: decodeMediaCursor(searchParams.get('cursor')),
     slot: parseSlotFilter(searchParams.get('slot')),
+    folder: parseFolderFilter(searchParams.get('folder')),
   };
 }

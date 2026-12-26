@@ -16,6 +16,7 @@ import {
   encodeMediaCursor,
   parseMediaListQuery,
 } from '@/lib/media-pagination';
+import { resolveFolderRef } from '@/lib/media-folders';
 import { MEDIA_LIMITS, sanitizeImage } from '@/lib/media-validation';
 import {
   assertMediaAdminEnabled,
@@ -60,6 +61,23 @@ export async function GET(request: Request): Promise<Response> {
 
     const query = parseMediaListQuery(new URL(request.url).searchParams);
 
+    // DD-MEDIA-02: resolve folder filter (?folder=none|<slug>).
+    let folderFilterId: string | null | undefined;
+    if (query.folder !== null) {
+      if (query.folder.toLowerCase() === 'none') {
+        folderFilterId = null;
+      } else {
+        const folder = await runtime.prisma.mediaFolder.findFirst({
+          where: { slug: query.folder, deletedAt: null },
+          select: { id: true },
+        });
+        if (folder === null) {
+          throw new ApiError(404, 'FOLDER_NOT_FOUND', 'The folder was not found.');
+        }
+        folderFilterId = folder.id;
+      }
+    }
+
     const cursorFilter: Prisma.MediaWhereInput | null = query.cursor === null
       ? null
       : {
@@ -73,16 +91,23 @@ export async function GET(request: Request): Promise<Response> {
             },
           ],
         };
+    const andFilters: Prisma.MediaWhereInput[] = [];
+    if (cursorFilter !== null) andFilters.push(cursorFilter);
+    if (folderFilterId !== undefined) andFilters.push({ folderId: folderFilterId });
+
     const where: Prisma.MediaWhereInput = {
       ...(query.slot === null ? {} : { assignments: { some: { slot: query.slot } } }),
-      ...(cursorFilter === null ? {} : { AND: [cursorFilter] }),
+      ...(andFilters.length === 0 ? {} : { AND: andFilters }),
     };
 
     const rows = await runtime.prisma.media.findMany({
       where,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
-      include: { assignments: true },
+      include: {
+        folder: { select: { id: true, name: true, slug: true } },
+        assignments: true,
+      },
     });
 
     const hasMore = rows.length > query.limit;
@@ -153,6 +178,14 @@ export async function POST(request: Request): Promise<Response> {
     // Validate the idempotency key before paying for sharp or slot parsing.
     const idempotencyKey = readIdempotencyKey(request.headers);
 
+    // DD-MEDIA-02: resolve optional folder before sharp to fail cheap.
+    const rawFolder = formData.get('folder');
+    const resolvedFolder = await resolveFolderRef(
+      runtime.prisma,
+      rawFolder === null ? undefined : rawFolder,
+    );
+    const folderId = resolvedFolder?.id ?? null;
+
     const assignmentFields = parseUploadAssignment({
       slot: formData.get('slot'),
       refKey: formData.get('refKey'),
@@ -165,7 +198,10 @@ export async function POST(request: Request): Promise<Response> {
     if (idempotencyKey !== null) {
       const existing = await runtime.prisma.media.findUnique({
         where: { idempotencyKey },
-        include: { assignments: true },
+        include: {
+          folder: { select: { id: true, name: true, slug: true } },
+          assignments: true,
+        },
       });
       if (existing !== null) {
         if (existing.checksum === sanitized.checksum) {
@@ -206,6 +242,18 @@ export async function POST(request: Request): Promise<Response> {
     const userAgent = readUserAgent(request.headers);
     try {
       await runtime.prisma.$transaction(async (tx) => {
+        if (folderId !== null) {
+          // Re-validate under lock so a concurrent folder delete cannot leave
+          // this upload attached to a soft-deleted folder (TOCTOU).
+          const active = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM "media_folders"
+            WHERE id = ${folderId}::uuid AND "deleted_at" IS NULL
+            FOR UPDATE
+          `;
+          if (active.length === 0) {
+            throw new ApiError(404, 'FOLDER_NOT_FOUND', 'The folder was not found.');
+          }
+        }
         await tx.media.create({
           data: {
             id: mediaId,
@@ -218,6 +266,7 @@ export async function POST(request: Request): Promise<Response> {
             alt: assignment?.alt ?? null,
             checksum: sanitized.checksum,
             idempotencyKey,
+            folderId,
           },
         });
         for (const item of assignmentsToCreate) {
@@ -243,6 +292,8 @@ export async function POST(request: Request): Promise<Response> {
             height: sanitized.height,
             bytes: sanitized.bytes,
             checksum: sanitized.checksum,
+            folderId,
+            folderSlug: resolvedFolder?.slug ?? null,
             slots: [...new Set(assignmentsToCreate.map((item) => item.slot))],
             position: assignment?.position ?? null,
             refKey: assignment?.refKey ?? null,
@@ -274,7 +325,10 @@ export async function POST(request: Request): Promise<Response> {
 
     const created = await runtime.prisma.media.findUnique({
       where: { id: mediaId },
-      include: { assignments: true },
+      include: {
+        folder: { select: { id: true, name: true, slug: true } },
+        assignments: true,
+      },
     });
     // A hero upload creates both slots; report the one the caller asked for
     // instead of an arbitrary counterpart (HERO_MOBILE would otherwise show
@@ -289,6 +343,7 @@ export async function POST(request: Request): Promise<Response> {
         bytes: sanitized.bytes,
         checksum: sanitized.checksum,
         alt: assignment?.alt ?? null,
+        folder: resolvedFolder ? { id: resolvedFolder.id, name: resolvedFolder.name, slug: resolvedFolder.slug } : null,
         assignments: [],
       }, { preferredSlot: assignment?.slot ?? null }),
     ), { status: 201 });

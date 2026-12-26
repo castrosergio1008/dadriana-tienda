@@ -323,6 +323,11 @@ function uniqueTargetFields(error: unknown): string[] {
     if (value.includes('product_lines_slug_key') || value.includes('product_lines_slug')) {
       fields.add('slug');
     }
+    // DD-MEDIA-02: any unique index whose name carries `slug` is a slug conflict
+    // (brands, categories, product_lines, media_folders, ...).
+    if (value.toLowerCase().includes('slug')) {
+      fields.add('slug');
+    }
     if (value.includes('idempotencyKey')) fields.add('idempotencyKey');
   }
   return [...fields];

@@ -54,14 +54,37 @@ model Media {
   alt            String?  @db.VarChar(255)
   checksum       String   @db.VarChar(64) // sha256 hex of the sanitized bytes
   idempotencyKey String?  @unique @db.VarChar(36) // UUID; repeated key returns 200
+  folderId       String?  @db.Uuid
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  folder      MediaFolder?      @relation(fields: [folderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   assignments MediaAssignment[]
   lineBanners  ProductLine[]
 
   @@index([bytes]) // feeds the CI image-weight budget
+  @@index([folderId], map: "media_folderId_idx")
   @@map("media")
+}
+
+/// DD-MEDIA-02: flat organizational folder for the admin media library.
+/// `slug` has NO `@unique`: uniqueness is a PARTIAL index in SQL
+/// (`media_folders_slug_key WHERE deleted_at IS NULL`) so a logically deleted
+/// folder frees its slug for reuse (D-V2-12), exactly like brands/lines/categories.
+model MediaFolder {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String    @db.VarChar(120)
+  slug        String    @db.VarChar(140)
+  description String?   @db.Text
+  position    Int       @default(0)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  media Media[]
+
+  @@index([position, createdAt(sort: Desc), id(sort: Desc)], map: "media_folders_position_created_at_id_idx")
+  @@map("media_folders")
 }
 
 /// Links a media item to a Home slot or to a product gallery.

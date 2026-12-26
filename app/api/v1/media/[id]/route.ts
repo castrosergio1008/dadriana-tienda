@@ -17,6 +17,7 @@ import {
   toMediaDto,
   validateAltField,
 } from '@/lib/media-content';
+import { resolveFolderRef } from '@/lib/media-folders';
 import { getMediaRuntime } from '@/lib/media-runtime';
 import { isNotFoundError as isObjectNotFoundError, type StorageAdapter } from '@/lib/media-storage';
 
@@ -75,21 +76,31 @@ export async function PATCH(
       typeof body === 'object' && body !== null && !Array.isArray(body)
         ? (body as Record<string, unknown>)
         : null;
-    if (record === null || !('alt' in record)) {
-      throw new ApiError(422, 'INVALID_ALT', 'The alt field is required.');
+    const hasAlt = record !== null && 'alt' in record;
+    const hasFolder = record !== null && 'folder' in record;
+    if (!hasAlt && !hasFolder) {
+      throw new ApiError(422, 'INVALID_REQUEST', 'At least one of alt or folder is required.');
     }
     // `null` clears the alt text; an absent/empty string normalizes to null.
-    const alt = validateAltField(record.alt);
+    const alt = hasAlt && record !== null ? validateAltField(record.alt) : undefined;
+    // DD-MEDIA-02: resolve folder in the caller's context before mutating.
+    const resolvedFolder = hasFolder && record !== null
+      ? await resolveFolderRef(runtime.prisma, record.folder)
+      : undefined;
+    const folderId = resolvedFolder === undefined ? undefined : (resolvedFolder?.id ?? null);
 
     const existing = await runtime.prisma.media.findUnique({
       where: { id },
-      include: { assignments: true },
+      include: {
+        folder: { select: { id: true, name: true, slug: true } },
+        assignments: true,
+      },
     });
     if (existing === null) {
       throw new ApiError(404, 'NOT_FOUND', 'The media item was not found.');
     }
 
-    // SEC-017/M5: the alt edit records the same identity context as delete.
+    // SEC-017/M5: the alt/folder edits record the same identity context as delete.
     const ipHash = hashIp(
       getClientIp(request.headers, { behindCloudflare: runtime.env.behindCloudflare }),
       runtime.env.adminIpHashSalt,
@@ -98,27 +109,70 @@ export async function PATCH(
 
     try {
       await runtime.prisma.$transaction(async (tx) => {
-        await tx.media.update({ where: { id }, data: { alt } });
-        await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
-          action: 'media.alt',
-          entityType: 'media',
-          entityId: id,
-          before: { alt: existing.alt },
-          after: { alt },
-          userAgent,
-          ipHash,
+        if (folderId !== undefined && folderId !== null) {
+          // Re-validate under lock so a concurrent folder delete cannot leave
+          // this media attached to a soft-deleted folder (TOCTOU).
+          const active = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM "media_folders"
+            WHERE id = ${folderId}::uuid AND "deleted_at" IS NULL
+            FOR UPDATE
+          `;
+          if (active.length === 0) {
+            throw new ApiError(404, 'FOLDER_NOT_FOUND', 'The folder was not found.');
+          }
+        }
+        await tx.media.update({
+          where: { id },
+          data: {
+            ...(alt !== undefined ? { alt } : {}),
+            ...(folderId !== undefined ? { folderId } : {}),
+          },
         });
+        if (alt !== undefined) {
+          await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
+            action: 'media.alt',
+            entityType: 'media',
+            entityId: id,
+            before: { alt: existing.alt },
+            after: { alt },
+            userAgent,
+            ipHash,
+          });
+        }
+        if (folderId !== undefined) {
+          await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
+            action: 'media.folder',
+            entityType: 'media',
+            entityId: id,
+            before: {
+              folderId: existing.folderId,
+              folderSlug: existing.folder?.slug ?? null,
+            },
+            after: {
+              folderId,
+              folderSlug: resolvedFolder?.slug ?? null,
+            },
+            userAgent,
+            ipHash,
+          });
+        }
       });
     } catch (error) {
       if (isPrismaNotFoundError(error)) {
         throw new ApiError(404, 'NOT_FOUND', 'The media item was not found.');
+      }
+      if (isForeignKeyViolation(error)) {
+        throw new ApiError(404, 'FOLDER_NOT_FOUND', 'The folder was not found.');
       }
       throw error;
     }
 
     const updated = await runtime.prisma.media.findUnique({
       where: { id },
-      include: { assignments: true },
+      include: {
+        folder: { select: { id: true, name: true, slug: true } },
+        assignments: true,
+      },
     });
     return jsonResponse(okEnvelope(toMediaDto(updated ?? existing)), { status: 200 });
   } catch (error) {

@@ -13,6 +13,33 @@ export type MediaAssignmentDto = {
   productId?: string | null;
 };
 
+/** DD-MEDIA-02: compact folder reference embedded in MediaDto. */
+export type MediaFolderRef = { id: string; name: string; slug: string };
+
+/** DD-MEDIA-02: admin folder projection (no deletedAt, no storage keys). */
+export type MediaFolderDto = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  position: number;
+  imageCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type MediaFolderListResponse = {
+  items: MediaFolderDto[];
+  nextCursor: string | null;
+};
+
+export type MediaFolderMutationBody = {
+  name?: string;
+  slug?: string;
+  description?: string | null;
+  position?: number;
+};
+
 export type MediaItem = {
   id: string;
   url: string;
@@ -22,6 +49,8 @@ export type MediaItem = {
   bytes: number;
   checksum: string;
   alt: string | null;
+  /** DD-MEDIA-02: organizational folder; null = "Sin carpeta". */
+  folder?: MediaFolderRef | null;
   assignment: MediaAssignmentDto | null;
   /** Every assignment (a hero has two: desktop + mobile), sorted by position. */
   assignments: MediaAssignmentDto[];
@@ -325,6 +354,11 @@ export const ADMIN_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   LINE_SLUG_CONFLICT: 'Ya existe una línea con ese slug.',
   INVALID_LINE: 'Los datos de la línea no son válidos.',
   MEDIA_NOT_FOUND: 'No se encontró el medio indicado.',
+  // DD-MEDIA-02: media folder error codes.
+  FOLDER_NOT_FOUND: 'No se encontró la carpeta indicada.',
+  FOLDER_IN_USE: 'La carpeta tiene imágenes asignadas y no se puede eliminar.',
+  FOLDER_SLUG_CONFLICT: 'Ya existe una carpeta con ese slug.',
+  INVALID_FOLDER: 'Los datos de la carpeta no son válidos.',
   INTERNAL: 'Ocurrió un error interno. Inténtalo de nuevo.',
 };
 
@@ -348,6 +382,14 @@ export function jsonAdminRequest(
   method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   body: unknown,
 ): RequestInit {
+  // Omit Content-Type/body when there is no payload (e.g. DELETE with no
+  // reassign body) so the server doesn't receive an empty JSON body.
+  if (body === undefined) {
+    return adminCredentials({
+      method,
+      headers: { [ADMIN_REQUEST_HEADER]: '1' },
+    });
+  }
   return adminCredentials({
     method,
     headers: {
