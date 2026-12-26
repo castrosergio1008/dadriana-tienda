@@ -146,6 +146,8 @@ export type ProductCardData = {
   name: string;
   brand?: string;
   image?: string;
+  /** Secondary gallery image shown on card hover (when available). */
+  hoverImage?: string;
   priceLabel?: string;
   availability: 'available' | 'out_of_stock';
   /** First benefit or the short description; one line. */
@@ -1025,6 +1027,8 @@ export type ProductCardSource = {
   brand: string;
   brandName?: string;
   image?: string | null;
+  /** Secondary gallery image shown on card hover (when available). */
+  hoverImage?: string | null;
   available: boolean;
   priceLabel?: string | null;
   priceCents?: bigint | null;
@@ -1088,6 +1092,7 @@ export function buildProductCardData(source: ProductCardSource): ProductCardData
     name: source.name,
     brand: source.brandName ?? source.brand,
     ...(source.image === null || source.image === undefined ? {} : { image: source.image }),
+    ...(source.hoverImage === null || source.hoverImage === undefined ? {} : { hoverImage: source.hoverImage }),
     availability: source.available ? ('available' as const) : ('out_of_stock' as const),
     ...(() => {
       const price = resolveDisplayPrice(source.priceCents ?? null, source.priceLabel ?? null);
@@ -1277,6 +1282,18 @@ function coverImageUrl(rows: readonly GalleryRow[] | undefined): string | null {
   return cover?.media.url ?? null;
 }
 
+/** Secondary image for card hover: first gallery image different from cover. */
+function hoverImageUrl(rows: readonly GalleryRow[] | undefined): string | null {
+  if (rows === undefined) return null;
+  const cover = rows.find((row) => row.position === 1);
+  const coverUrl = cover?.media.url ?? null;
+  // Prefer position 2; otherwise any other image different from the cover.
+  const byPos2 = rows.find((row) => row.position === 2);
+  if (byPos2 && byPos2.media.url !== coverUrl) return byPos2.media.url;
+  const alt = rows.find((row) => row.media.url !== coverUrl);
+  return alt?.media.url ?? null;
+}
+
 /**
  * Crosses `app_config.selections` with the published catalog. Orphan or
  * unpublished slugs are omitted and logged without PII; the catalog decides
@@ -1312,8 +1329,10 @@ export function resolveSelections(
       const configuredImage = isRecord(item) ? parseLocalImagePath(item.image) : null;
       // Gallery cover wins; configured image is a graceful fallback when the
       // product has no gallery yet.
-      const galleryImage = coverImageUrl(options.galleries?.get(slug));
+      const galleryRows = options.galleries?.get(slug);
+      const galleryImage = coverImageUrl(galleryRows);
       const image = galleryImage ?? configuredImage;
+      const hoverImage = hoverImageUrl(galleryRows);
       resolved.push(
         buildProductCardData({
           slug,
@@ -1321,6 +1340,7 @@ export function resolveSelections(
           brand: card.brand,
           ...(card.brandName === undefined ? {} : { brandName: card.brandName }),
           ...(image === null ? {} : { image }),
+          ...(hoverImage === null ? {} : { hoverImage }),
           available: card.available,
           // DD-CAT-02 S2: the Home keeps the whole price block (including the
           // compare-at price) behind the flag.
@@ -1642,17 +1662,24 @@ function toProductCard(candidate: CrossSellCandidate): ProductCardData {
 }
 
 /**
- * Attaches the gallery cover (`position=1`) to each card from a batch already
- * read by `loadProductGalleries`. Cards without a cover are returned
- * untouched, so a missing recommendation image never blocks the sheet.
+ * Attaches the gallery cover (`position=1`) and hover image to each card from
+ * a batch already read by `loadProductGalleries`. Cards without gallery images
+ * are returned untouched, so a missing recommendation image never blocks the sheet.
  */
 export function attachCovers(
   cards: readonly ProductCardData[],
   galleries: ReadonlyMap<string, readonly GalleryRow[]>,
 ): ProductCardData[] {
   return cards.map((card) => {
-    const cover = coverImageUrl(galleries.get(card.slug));
-    return cover === null ? card : { ...card, image: cover };
+    const rows = galleries.get(card.slug);
+    const cover = coverImageUrl(rows);
+    const hover = hoverImageUrl(rows);
+    if (cover === null && hover === null) return card;
+    return {
+      ...card,
+      ...(cover === null ? {} : { image: cover }),
+      ...(hover === null ? {} : { hoverImage: hover }),
+    };
   });
 }
 

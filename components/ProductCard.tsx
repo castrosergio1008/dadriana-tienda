@@ -13,6 +13,7 @@ export type ProductCardDisplay = Pick<ProductCardData, 'slug' | 'name'> &
       ProductCardData,
       | 'brand'
       | 'image'
+      | 'hoverImage'
       | 'priceLabel'
       | 'availability'
       | 'benefit'
@@ -67,6 +68,11 @@ export function ProductCard({ product, showPrice = false, variant = 'card' }: Pr
   // Local paths and absolute URLs on the configured CDN host are allowed; the
   // loader is the single allowlist authority (DD-MEDIA-01 section 4.6.2).
   const imageSource = isAllowedImageSource(product.image) ? product.image : undefined;
+  const hoverImageSource = isAllowedImageSource(product.hoverImage) ? product.hoverImage : undefined;
+  const canSwapImage =
+    imageSource !== undefined &&
+    hoverImageSource !== undefined &&
+    hoverImageSource !== imageSource;
   const imageAlt = product.alt ?? product.name;
   const outOfStock = product.availability === 'out_of_stock';
   // `out_of_stock` always wins, even if a malformed payload sends another badge.
@@ -137,8 +143,21 @@ export function ProductCard({ product, showPrice = false, variant = 'card' }: Pr
             alt={imageAlt}
             fill
             sizes="(min-width: 1024px) 270px, (min-width: 768px) 30vw, 45vw"
-            className="object-cover"
+            className={[
+              'object-cover transition-opacity duration-300 motion-reduce:transition-none',
+              canSwapImage ? 'group-hover:opacity-0 group-focus-within:opacity-0' : '',
+            ].join(' ')}
           />
+          {canSwapImage ? (
+            <Image
+              src={hoverImageSource}
+              alt=""
+              aria-hidden="true"
+              fill
+              sizes="(min-width: 1024px) 270px, (min-width: 768px) 30vw, 45vw"
+              className="object-cover opacity-0 transition-opacity duration-300 motion-reduce:transition-none group-hover:opacity-100 group-focus-within:opacity-100"
+            />
+          ) : null}
           {/* Out of stock dims the media without hiding it (DD-CAT-03 §6). */}
           {outOfStock ? (
             <div aria-hidden="true" className="absolute inset-0 bg-ink/25" />
