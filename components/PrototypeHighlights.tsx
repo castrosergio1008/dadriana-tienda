@@ -28,13 +28,11 @@ const LOCAL_HIGHLIGHTS: readonly HomeMediaHighlight[] = PROTOTYPE_HIGHLIGHTS.map
   }),
 );
 
-const MAX_VISIBLE_HIGHLIGHTS = 4;
-
 export function PrototypeHighlights({
   items = LOCAL_HIGHLIGHTS,
   showPrice,
 }: PrototypeHighlightsProps) {
-  const highlights = items.slice(0, MAX_VISIBLE_HIGHLIGHTS);
+  const highlights = items;
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
@@ -166,7 +164,7 @@ export function PrototypeHighlights({
                 key={highlight.slug}
                 id={`destacado-${index + 1}`}
                 tabIndex={-1}
-                className="w-72 shrink-0 snap-start scroll-mt-28 rounded-card"
+                className="w-[calc((100%-1.25rem)/2)] shrink-0 snap-start scroll-mt-28 rounded-card md:w-[calc((100%-2.5rem)/3)] lg:w-[calc((100%-3.75rem)/4)]"
               >
                 <ProductCard
                   product={{
