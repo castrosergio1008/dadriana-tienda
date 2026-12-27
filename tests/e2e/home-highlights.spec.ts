@@ -12,6 +12,7 @@ const NAV_NAME = 'Navegación de productos destacados';
 
 // Approved facts from DD-HOME-20 §4.3 and amendment DD-HOME-20.10; the tests
 // assert the browser output, never feed these strings into the application.
+// Display is capped to the first 4 cards (mis preferidos carousel).
 const HIGHLIGHTS = [
   {
     slug: 'shampoo-purificante',
@@ -33,16 +34,6 @@ const HIGHLIGHTS = [
     name: 'Aceite Capilar de Argán',
     image: '/products/aceite-capilar-argan.jpg',
   },
-  {
-    slug: 'serum-vitamina-c',
-    name: 'Sérum Vitamina C 30 ml',
-    image: '/products/serum-vitamina-c-30-ml.jpg',
-  },
-  {
-    slug: 'crema-hidratante',
-    name: 'Crema Hidratante Piel Sensible',
-    image: '/products/crema-hidratante-piel-sensible.jpg',
-  },
 ] as const;
 
 type AxeViolation = { id: string; impact?: string; nodes: unknown[] };
@@ -55,7 +46,7 @@ async function rowScrollLeft(list: Locator): Promise<number> {
   return list.evaluate((element) => element.scrollLeft);
 }
 
-test('HOME-E2E-20: six factual cards are always visible in the approved order @smoke', async ({
+test('HOME-E2E-20: four factual cards are always visible in the approved order @smoke', async ({
   page,
 }) => {
   await page.goto('/');
@@ -68,7 +59,7 @@ test('HOME-E2E-20: six factual cards are always visible in the approved order @s
   );
 
   const links = region.locator('article a');
-  await expect(links).toHaveCount(6);
+  await expect(links).toHaveCount(4);
   for (const [index, highlight] of HIGHLIGHTS.entries()) {
     await expect(links.nth(index)).toHaveAttribute('href', `/productos/${highlight.slug}`);
     await expect(links.nth(index)).toHaveText(`Ver ficha de ${highlight.name}`);
@@ -329,7 +320,7 @@ for (const width of [375, 768, 1440]) {
     expect(navNames.filter((name) => name === NAV_NAME)).toEqual([NAV_NAME]);
 
     const images = highlightsRegion(page).locator('article img');
-    await expect(images).toHaveCount(6);
+    await expect(images).toHaveCount(4);
     for (const [index, highlight] of HIGHLIGHTS.entries()) {
       await expect(images.nth(index)).toHaveAttribute('alt', highlight.name);
     }
@@ -344,7 +335,7 @@ test('HOME-E2E-25: local optimized images use a reserved square box and lazy loa
 
   const region = highlightsRegion(page);
   const images = region.locator('article img');
-  await expect(images).toHaveCount(6);
+  await expect(images).toHaveCount(4);
 
   const sources = await images.evaluateAll((elements) =>
     elements.map((element) => element.getAttribute('src') ?? ''),
@@ -371,7 +362,7 @@ test('HOME-E2E-25: local optimized images use a reserved square box and lazy loa
   expect(optimized.headers()['content-type']).toMatch(/^image\/(avif|webp)/);
 
   const boxes = region.locator('article > div:first-child');
-  await expect(boxes).toHaveCount(6);
+  await expect(boxes).toHaveCount(4);
   for (const box of await boxes.all()) {
     const rect = await box.boundingBox();
     expect(rect).not.toBeNull();

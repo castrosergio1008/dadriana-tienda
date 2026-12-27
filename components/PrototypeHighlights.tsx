@@ -28,11 +28,13 @@ const LOCAL_HIGHLIGHTS: readonly HomeMediaHighlight[] = PROTOTYPE_HIGHLIGHTS.map
   }),
 );
 
+const MAX_VISIBLE_HIGHLIGHTS = 4;
+
 export function PrototypeHighlights({
   items = LOCAL_HIGHLIGHTS,
   showPrice,
 }: PrototypeHighlightsProps) {
-  const highlights = items;
+  const highlights = items.slice(0, MAX_VISIBLE_HIGHLIGHTS);
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
