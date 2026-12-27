@@ -13,6 +13,8 @@ import {
   type ProductLineDto,
   type ProductLineMutationBody,
 } from '@/lib/admin-api';
+
+type BrandOption = { id: string; name: string; slug: string; isActive: boolean };
 import {
   buildLineMutationBody,
   emptyLineFormState,
@@ -50,6 +52,7 @@ export function LineForm({ line, onSaved, onCancel }: LineFormProps) {
     line === null ? emptyLineFormState() : lineFormStateFromDto(line),
   );
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
+  const [brands, setBrands] = useState<BrandOption[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -77,6 +80,29 @@ export function LineForm({ line, onSaved, onCancel }: LineFormProps) {
       });
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (mode !== 'create') return;
+    const controller = new AbortController();
+    fetch('/api/v1/brands', { signal: controller.signal })
+      .then((response) => parseApiResponse<{ items: BrandOption[] }>(response))
+      .then((payload) => {
+        if (controller.signal.aborted) return;
+        if (!payload.ok) return;
+        const items = payload.data.items;
+        setBrands(items);
+        setForm((current) => {
+          if (current.brandId.trim().length > 0) return current;
+          const active = items.filter((brand) => brand.isActive);
+          const preferred = active.length === 1 ? active[0] : items.length === 1 ? items[0] : null;
+          return preferred ? { ...current, brandId: preferred.id } : current;
+        });
+      })
+      .catch(() => {
+        // Brand list is a convenience for the selector; creation still validates on server.
+      });
+    return () => controller.abort();
+  }, [mode]);
 
   const updateField = <K extends keyof LineFormState>(field: K, value: LineFormState[K]) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -307,20 +333,26 @@ export function LineForm({ line, onSaved, onCancel }: LineFormProps) {
         {mode === 'create' ? (
           <div className="grid gap-1.5 md:col-span-3">
             <label htmlFor="line-brand-id" className={labelClass}>
-              ID de marca (opcional)
+              Marca
             </label>
-            <input
+            <select
               id="line-brand-id"
-              type="text"
-              maxLength={36}
               value={form.brandId}
               onChange={(event) => updateField('brandId', event.target.value)}
               aria-describedby="line-brand-id-hint"
-              placeholder="UUID de la marca"
+              required
               className={inputClass}
-            />
+            >
+              <option value="">Selecciona una marca</option>
+              {brands.map((brand) => (
+                <option key={brand.id} value={brand.id}>
+                  {brand.name}
+                  {!brand.isActive ? ' (inactiva)' : ''}
+                </option>
+              ))}
+            </select>
             <p id="line-brand-id-hint" className="text-xs text-ink/70">
-              Si se deja vacío se usa la única marca activa. Solo hace falta con varias marcas.
+              Selecciona la marca a la que pertenece la línea.
             </p>
           </div>
         ) : line !== null ? (

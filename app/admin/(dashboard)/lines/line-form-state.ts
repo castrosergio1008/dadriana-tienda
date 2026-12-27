@@ -133,7 +133,10 @@ export function validateLineForm(state: LineFormState, mode: LineFormMode): stri
   }
   if (mode === 'create') {
     const brandId = state.brandId.trim();
-    if (brandId.length > 0 && !UUID_PATTERN.test(brandId)) {
+    if (brandId.length === 0) {
+      return 'Selecciona la marca de la línea.';
+    }
+    if (!UUID_PATTERN.test(brandId)) {
       return 'El identificador de marca no es válido.';
     }
   }
