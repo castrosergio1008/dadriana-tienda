@@ -1276,14 +1276,14 @@ function readSelectionSlug(value: unknown): string | null {
 }
 
 /** Cover image of a product gallery: the assignment with `position=1`. */
-function coverImageUrl(rows: readonly GalleryRow[] | undefined): string | null {
+export function coverImageUrl(rows: readonly GalleryRow[] | undefined): string | null {
   if (rows === undefined) return null;
   const cover = rows.find((row) => row.position === 1);
   return cover?.media.url ?? null;
 }
 
 /** Secondary image for card hover: first gallery image different from cover. */
-function hoverImageUrl(rows: readonly GalleryRow[] | undefined): string | null {
+export function hoverImageUrl(rows: readonly GalleryRow[] | undefined): string | null {
   if (rows === undefined) return null;
   const cover = rows.find((row) => row.position === 1);
   const coverUrl = cover?.media.url ?? null;

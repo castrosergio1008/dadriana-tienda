@@ -176,7 +176,7 @@ test('PDP renders the full sheet, the WhatsApp CTA and the SEO contract', async 
   expect(response?.status()).toBe(200);
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Crema E2E');
-  await expect(page.getByText("D'Adriana", { exact: true })).toBeVisible();
+  await expect(page.locator('main').getByText("D'Adriana", { exact: true })).toBeVisible();
   await expect(page.getByText('$ 45.000')).toBeVisible();
   await expect(page.getByText('Disponible')).toBeVisible();
   await expect(page.getByText('400 ml')).toBeVisible();
@@ -514,7 +514,8 @@ test('La tarjeta enriquecida muestra beneficio, rating, precio, presentación, b
   // compare-at price struck through next to the reference price.
   const rated = section.locator('article').filter({ hasText: 'Sérum valorado' });
   await expect(rated.getByText('Ilumina visiblemente')).toBeVisible();
-  await expect(rated.getByText('30 ml · Mixta')).toBeVisible();
+  await expect(rated.getByText('30 ml')).toBeVisible();
+  await expect(rated.getByText('Mixta')).toBeVisible();
   await expect(rated.getByText('4,6 (23)')).toBeVisible();
   await expect(rated.getByText('$ 60.000')).toBeVisible();
   await expect(rated.getByText('$ 80.000')).toBeVisible();

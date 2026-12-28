@@ -4,6 +4,12 @@ import {
   logWhatsappCtaUnavailable,
   pushAnalyticsEvent,
   trackPdpView,
+  trackPlpFilterApply,
+  trackPlpSearch,
+  trackPlpSelectItem,
+  trackPlpSortChange,
+  trackPlpView,
+  trackPlpViewItemList,
   trackProductView,
   trackWhatsappClick,
 } from '../../lib/analytics-events';
@@ -277,5 +283,56 @@ describe('pushAnalyticsEvent', () => {
     expect(
       pushAnalyticsEvent({ event: 'view_item', items: [{ item_id: 'crema' }] }),
     ).toBe(false);
+  });
+});
+describe('PLP analytics contracts (F3)', () => {
+  it('tracks view_item_list with sanitized filters and no utm keys', () => {
+    vi.stubGlobal('window', { dataLayer: [] });
+    const event = trackPlpViewItemList({
+      category: 'catalogo',
+      filters: { line: 'facial', usage: ['DAILY'], utm_source: 'google', q: 'crema' } as never,
+      result_count: 12,
+    });
+    expect(event).not.toBeNull();
+    expect(event?.event).toBe('view_item_list');
+    expect(event?.category).toBe('catalogo');
+    expect(event?.result_count).toBe(12);
+    expect(event?.filters).toEqual({ line: 'facial', usage: ['DAILY'], q: 'crema' });
+    expect(JSON.stringify(event)).not.toContain('utm_');
+  });
+
+  it('tracks filter apply and sort change', () => {
+    vi.stubGlobal('window', { dataLayer: [] });
+    expect(trackPlpFilterApply({ category: 'piel', filters: { skin: ['DRY'] }, result_count: 3 })?.event).toBe('plp_filter_apply');
+    expect(trackPlpSortChange({ category: 'piel', sort: 'price_asc', result_count: 3 })?.event).toBe('plp_sort_change');
+    expect(trackPlpSortChange({ category: 'piel', sort: 'bad', result_count: 3 })).toBeNull();
+  });
+
+  it('tracks search without PII/control chars and returns null for invalid payload', () => {
+    vi.stubGlobal('window', { dataLayer: [] });
+    const event = trackPlpSearch({ search_term: '  crema\u0000 ', result_count: 2, latency_ms: 12.7 });
+    expect(event?.search_term).toBe('crema');
+    expect(event?.latency_ms).toBe(13);
+    expect(trackPlpSearch({ search_term: '', result_count: 2 })).toBeNull();
+  });
+
+  it('tracks select_item with source=plp', () => {
+    vi.stubGlobal('window', { dataLayer: [] });
+    const event = trackPlpSelectItem({ item_id: 'crema-facial', item_name: 'Crema', category: 'catalogo' });
+    expect(event).toEqual({ event: 'select_item', source: 'plp', item_id: 'crema-facial', category: 'catalogo', item_name: 'Crema' });
+  });
+
+  it('logs plp_view as PII-free JSON and never pushes to dataLayer', () => {
+    vi.stubGlobal('window', { dataLayer: [] });
+    const lines: string[] = [];
+    const entry = trackPlpView(
+      { category: 'buscar', result_count: 0, has_filters: true, sort: 'newest', q_present: true, requestId: 'r1' },
+      (line) => lines.push(line),
+    );
+    expect(entry?.event).toBe('plp_view');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('"component":"analytics-events"');
+    expect(lines[0]).not.toContain('utm_');
+    expect(dataLayer()).toEqual([]);
   });
 });

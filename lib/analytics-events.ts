@@ -49,7 +49,14 @@ export type WhatsappCtaUnavailableLog = {
   productSlug: string;
 };
 
-export type AnalyticsEvent = WhatsappClickEvent | ProductViewEvent;
+export type AnalyticsEvent =
+  | WhatsappClickEvent
+  | ProductViewEvent
+  | PlpViewItemListEvent
+  | PlpFilterApplyEvent
+  | PlpSortChangeEvent
+  | PlpSearchEvent
+  | PlpSelectItemEvent;
 
 export type AnalyticsProductItemInput = {
   item_id: unknown;
@@ -233,6 +240,215 @@ export function logWhatsappCtaUnavailable(
     event: 'whatsapp_cta_unavailable',
     productSlug: slug,
   };
+  log(JSON.stringify(entry));
+  return entry;
+}
+// --- DD-PLP-01 / F3: PLP analytics contracts (pure, no PII, no utm_*) -------
+
+export type PlpFilterKey = 'line' | 'usage' | 'skin' | 'minPriceCents' | 'maxPriceCents' | 'available' | 'q';
+export type PlpFiltersSnapshot = Partial<Record<PlpFilterKey, string | string[] | boolean>>;
+
+export type PlpViewItemListEvent = {
+  event: 'view_item_list';
+  item_list_name: string;
+  category: string;
+  filters: PlpFiltersSnapshot;
+  result_count: number;
+};
+
+export type PlpFilterApplyEvent = {
+  event: 'plp_filter_apply';
+  category: string;
+  filters: PlpFiltersSnapshot;
+  result_count: number;
+};
+
+export type PlpSortChangeEvent = {
+  event: 'plp_sort_change';
+  category: string;
+  sort: 'newest' | 'price_asc' | 'price_desc';
+  result_count: number;
+};
+
+export type PlpSearchEvent = {
+  event: 'search';
+  search_term: string;
+  result_count: number;
+  latency_ms?: number;
+};
+
+export type PlpSelectItemEvent = {
+  event: 'select_item';
+  source: 'plp';
+  item_id: string;
+  item_name?: string;
+  category: string;
+};
+
+export type PlpViewLog = {
+  component: 'analytics-events';
+  event: 'plp_view';
+  category: string;
+  result_count: number;
+  has_filters: boolean;
+  sort: string;
+  q_present: boolean;
+  requestId?: string;
+};
+
+const MAX_TERM_LENGTH = 120;
+const MAX_CATEGORY_LENGTH = 40;
+const ALLOWED_SORTS = new Set(['newest', 'price_asc', 'price_desc']);
+const ALLOWED_FILTER_KEYS = new Set<PlpFilterKey>(['line', 'usage', 'skin', 'minPriceCents', 'maxPriceCents', 'available', 'q']);
+
+function sanitizeCategory(value: unknown): string | null {
+  const v = sanitizeText(value, MAX_CATEGORY_LENGTH);
+  return v;
+}
+
+function sanitizeSort(value: unknown): 'newest' | 'price_asc' | 'price_desc' | null {
+  return typeof value === 'string' && ALLOWED_SORTS.has(value)
+    ? (value as 'newest' | 'price_asc' | 'price_desc')
+    : null;
+}
+
+function sanitizeCount(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
+  return Math.min(Math.floor(value), 100000);
+}
+
+function sanitizeLatency(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return undefined;
+  return Math.min(Math.round(value), 600000);
+}
+
+function sanitizeFilters(input: unknown): PlpFiltersSnapshot {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return {};
+  const out: PlpFiltersSnapshot = {};
+  for (const [key, raw] of Object.entries(input as Record<string, unknown>)) {
+    if (!ALLOWED_FILTER_KEYS.has(key as PlpFilterKey)) continue;
+    if (key === 'available') {
+      if (typeof raw === 'boolean') out.available = raw;
+      continue;
+    }
+    if (Array.isArray(raw)) {
+      const vals = raw
+        .map((v) => sanitizeText(v, 60))
+        .filter((v): v is string => v !== null)
+        .slice(0, 20);
+      if (vals.length > 0) out[key as PlpFilterKey] = vals;
+      continue;
+    }
+    const val = sanitizeText(raw, 120);
+    if (val !== null) out[key as PlpFilterKey] = val;
+  }
+  return out;
+}
+
+export function trackPlpViewItemList(input: {
+  category: unknown;
+  filters?: unknown;
+  result_count: unknown;
+}): PlpViewItemListEvent | null {
+  const category = sanitizeCategory(input.category);
+  const resultCount = sanitizeCount(input.result_count);
+  if (category === null || resultCount === null) return null;
+  const event: PlpViewItemListEvent = {
+    event: 'view_item_list',
+    item_list_name: `plp_${category}`,
+    category,
+    filters: sanitizeFilters(input.filters),
+    result_count: resultCount,
+  };
+  pushAnalyticsEvent(event);
+  return event;
+}
+
+export function trackPlpFilterApply(input: {
+  category: unknown;
+  filters?: unknown;
+  result_count: unknown;
+}): PlpFilterApplyEvent | null {
+  const category = sanitizeCategory(input.category);
+  const resultCount = sanitizeCount(input.result_count);
+  if (category === null || resultCount === null) return null;
+  const event: PlpFilterApplyEvent = {
+    event: 'plp_filter_apply',
+    category,
+    filters: sanitizeFilters(input.filters),
+    result_count: resultCount,
+  };
+  pushAnalyticsEvent(event);
+  return event;
+}
+
+export function trackPlpSortChange(input: {
+  category: unknown;
+  sort: unknown;
+  result_count: unknown;
+}): PlpSortChangeEvent | null {
+  const category = sanitizeCategory(input.category);
+  const sort = sanitizeSort(input.sort);
+  const resultCount = sanitizeCount(input.result_count);
+  if (category === null || sort === null || resultCount === null) return null;
+  const event: PlpSortChangeEvent = { event: 'plp_sort_change', category, sort, result_count: resultCount };
+  pushAnalyticsEvent(event);
+  return event;
+}
+
+export function trackPlpSearch(input: {
+  search_term: unknown;
+  result_count: unknown;
+  latency_ms?: unknown;
+}): PlpSearchEvent | null {
+  const term = sanitizeText(input.search_term, MAX_TERM_LENGTH);
+  const resultCount = sanitizeCount(input.result_count);
+  if (term === null || resultCount === null) return null;
+  const event: PlpSearchEvent = {
+    event: 'search',
+    search_term: term,
+    result_count: resultCount,
+  };
+  const latency = sanitizeLatency(input.latency_ms);
+  if (latency !== undefined) event.latency_ms = latency;
+  pushAnalyticsEvent(event);
+  return event;
+}
+
+export function trackPlpSelectItem(input: {
+  item_id: unknown;
+  item_name?: unknown;
+  category: unknown;
+}): PlpSelectItemEvent | null {
+  const itemId = sanitizeId(input.item_id);
+  const category = sanitizeCategory(input.category);
+  if (itemId === null || category === null) return null;
+  const event: PlpSelectItemEvent = { event: 'select_item', source: 'plp', item_id: itemId, category };
+  const name = sanitizeText(input.item_name, MAX_NAME_LENGTH);
+  if (name !== null) event.item_name = name;
+  pushAnalyticsEvent(event);
+  return event;
+}
+
+export function trackPlpView(
+  input: { category: unknown; result_count: unknown; has_filters: unknown; sort: unknown; q_present: unknown; requestId?: unknown },
+  log: (line: string) => void = (line) => console.info(line),
+): PlpViewLog | null {
+  const category = sanitizeCategory(input.category);
+  const resultCount = sanitizeCount(input.result_count);
+  const sort = sanitizeSort(input.sort);
+  if (category === null || resultCount === null || sort === null) return null;
+  const entry: PlpViewLog = {
+    component: 'analytics-events',
+    event: 'plp_view',
+    category,
+    result_count: resultCount,
+    has_filters: input.has_filters === true,
+    sort,
+    q_present: input.q_present === true,
+  };
+  const requestId = sanitizeText(input.requestId, MAX_REQUEST_ID_LENGTH);
+  if (requestId !== null) entry.requestId = requestId;
   log(JSON.stringify(entry));
   return entry;
 }

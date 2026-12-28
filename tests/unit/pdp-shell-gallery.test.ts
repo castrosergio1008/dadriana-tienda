@@ -60,6 +60,7 @@ const addToBagButtonSource = readSource('components/AddToBagButton.tsx');
 
 const storefrontPages = [
   'app/(storefront)/productos/[slug]/page.tsx',
+  'app/(storefront)/catalogo/page.tsx',
   'app/(storefront)/buscar/page.tsx',
   'app/(storefront)/piel/page.tsx',
   'app/(storefront)/cabello/page.tsx',
@@ -154,8 +155,13 @@ describe('source guards (DD-PDP-COLLAGE-SHELL)', () => {
   it('keeps the skip link target and one main landmark per storefront page', () => {
     expect(rootLayoutSource).toContain('<SkipLink />');
     expect(skipLinkSource).toContain("target = '#main'");
+    const catalogShellSource = readSource('components/catalog/CatalogShell.tsx');
     for (const page of storefrontPages) {
-      expect(readSource(page), `${page} must provide id="main"`).toContain('id="main"');
+      const source = readSource(page);
+      const providesMain =
+        source.includes('id="main"') ||
+        (source.includes('CatalogShell') && catalogShellSource.includes('id="main"'));
+      expect(providesMain, `${page} must provide id="main"`).toBe(true);
     }
   });
 });

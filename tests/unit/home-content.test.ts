@@ -303,6 +303,7 @@ describe('show_prices_in_home (DD-CAT-02 S2)', () => {
         name: 'Crema facial',
         brand: "D'Adriana",
         image: 'https://cdn.example/1.jpg',
+        hoverImage: 'https://cdn.example/2.jpg',
         availability: 'available',
         priceLabel: '$ 45.000',
       },

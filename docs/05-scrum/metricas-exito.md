@@ -219,3 +219,19 @@ Antes de mover una historia a **Done**, el autor completa:
 **Honestidad:** los benchmarks citados (CVR 1–2%, abandono ~70%, AOV 180–250 mil COP) son
 referencias de mercado a **verificar**, no promesas. Cada reporte al cliente incluye la fuente,
 el periodo y el tamaño de muestra.
+
+---
+
+## 9. Métricas PLP / catálogo (DD-PLP-01, Fase F3)
+
+| Métrica | Fuente de verdad (implementada) | Evento / artefacto |
+|---|---|---|
+| Vista de listado | Cliente (solo si existe `dataLayer`/consentimiento activo) + log servidor PII-free | `view_item_list` (`lib/analytics-events.ts` `trackPlpViewItemList`) / `plp_view` (`trackPlpView`) |
+| Aplicación de filtros | Cliente (solo si `dataLayer`) | `plp_filter_apply` |
+| Cambio de orden | Cliente (solo si `dataLayer`) | `plp_sort_change` |
+| Búsqueda | Cliente (solo si `dataLayer`) | `search` (término saneado, sin PII/`utm_*`) |
+| Selección desde PLP | Cliente (solo si `dataLayer`) | `select_item` (`source=plp`) |
+| Cero resultados / recuperación | Derivable de `plp_view`/`search` (`result_count=0`) | Revisar en dashboard GA4 cuando F3 conecte Consent Mode v2 |
+| Indexación limpia | `app/sitemap.ts` + metadata robots/canonical por ruta | Solo rutas limpias; productos en sitemap solo con `STORE_INDEXABLE=true` |
+
+**Nota:** no se crean tags ni `dataLayer` artificialmente. Sin consentimiento/GTML cargado no se empujan eventos al navegador; la fuente de verdad operativa previa a GA4 es el log JSON `plp_view` en servidor.

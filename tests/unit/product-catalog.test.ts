@@ -678,6 +678,7 @@ describe('resolveSelections', () => {
       name: 'Crema facial',
       brand: "D'Adriana",
       image: 'https://cdn.example/1.jpg',
+      hoverImage: 'https://cdn.example/2.jpg',
       availability: 'out_of_stock',
       priceLabel: '$ 45.000',
       badge: 'out_of_stock',
@@ -940,11 +941,13 @@ describe('attachCovers', () => {
         brand: 'Marca',
         availability: 'available',
         image: 'https://cdn.example/1.jpg',
+        hoverImage: 'https://cdn.example/2.jpg',
       },
       {
         slug: 'sin-portada',
         name: 'Sin',
         availability: 'out_of_stock',
+        hoverImage: 'https://pub-example.r2.dev/media/id/original.jpg',
       },
     ]);
   });

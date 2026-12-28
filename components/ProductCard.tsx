@@ -41,6 +41,16 @@ type ProductCardProps = {
   showPrice?: boolean;
   /** Visual treatment. `natural` removes the card border for a softer look. */
   variant?: 'card' | 'natural';
+  /**
+   * DD-PLP-01: mark the cover image as LCP when the card is above the fold
+   * (first PLP row). Defaults to false so Home/cross-sell behaviour is unchanged.
+   */
+  priority?: boolean;
+  /**
+   * DD-PLP-01 (Q-PLP-3): hide the decorative bag button in discovery contexts.
+   * Defaults to true to preserve existing Home/cross-sell markup.
+   */
+  showBagButton?: boolean;
 };
 
 /** DD-CAT-03 section 5: exactly one badge, with `out_of_stock` first. */
@@ -64,7 +74,13 @@ function formatRating(value: number): string {
   return value.toFixed(1).replace('.', ',');
 }
 
-export function ProductCard({ product, showPrice = false, variant = 'card' }: ProductCardProps) {
+export function ProductCard({
+  product,
+  showPrice = false,
+  variant = 'card',
+  priority = false,
+  showBagButton = true,
+}: ProductCardProps) {
   // Local paths and absolute URLs on the configured CDN host are allowed; the
   // loader is the single allowlist authority (DD-MEDIA-01 section 4.6.2).
   const imageSource = isAllowedImageSource(product.image) ? product.image : undefined;
@@ -142,6 +158,8 @@ export function ProductCard({ product, showPrice = false, variant = 'card' }: Pr
             src={imageSource}
             alt={imageAlt}
             fill
+            priority={priority}
+            loading={priority ? undefined : 'lazy'}
             sizes="(min-width: 1024px) 270px, (min-width: 768px) 30vw, 45vw"
             className={[
               'object-cover transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none',
@@ -255,7 +273,7 @@ export function ProductCard({ product, showPrice = false, variant = 'card' }: Pr
         >
           <span className="sr-only">{linkLabel}</span>
         </a>
-        <AddToBagButton />
+        {showBagButton ? <AddToBagButton /> : null}
       </div>
     </article>
   );
