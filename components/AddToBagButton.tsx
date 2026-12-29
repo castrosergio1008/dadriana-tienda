@@ -6,7 +6,7 @@ export function AddToBagButton() {
   return (
     <button
       type="button"
-      className="relative z-10 mt-auto inline-flex w-full items-center justify-center gap-2 rounded-small border border-accent/40 bg-surface-alt px-4 py-2.5 text-sm font-semibold text-ink transition-colors duration-200 hover:bg-accent"
+      className="relative z-10 mt-auto inline-flex w-full items-center justify-center gap-2 rounded-small border border-primary bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:border-accent hover:bg-accent hover:text-ink focus-visible:border-accent focus-visible:bg-accent focus-visible:text-ink"
     >
       <svg
         aria-hidden="true"
