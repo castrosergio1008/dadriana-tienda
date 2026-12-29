@@ -186,7 +186,7 @@ export default async function LineaPage({ params }: PageParams) {
             </div>
           </div>
         ) : (
-          <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5" aria-label="Productos">
+          <ul className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4" aria-label="Productos">
             {items.map((product, index) => (
               <li key={product.slug} className="min-w-0">
                 <ProductCard product={product} showPrice priority={index < 4} showBagButton />

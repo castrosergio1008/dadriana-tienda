@@ -415,8 +415,8 @@ export default async function ProductoPage({ params }: PageParams) {
           >
             Completa tu rutina
           </h2>
-          {/* DD-CAT-03 §6: the same 1200 px grid as the Home selections. */}
-          <ul className="grid grid-cols-2 gap-5 md:grid-cols-3 lg:grid-cols-4">
+          {/* One card per row on mobile, 3 on tablet, 4 on desktop (shared with PLP). */}
+          <ul className="grid grid-cols-1 gap-5 md:grid-cols-3 lg:grid-cols-4">
             {data.related.map((relatedProduct) => (
               <li key={relatedProduct.slug}>
                 <ProductCard product={relatedProduct} showPrice />
