@@ -11,7 +11,7 @@ import { CatalogAnalytics } from './CatalogAnalytics';
 type CatalogShellProps = {
   route: PlpRouteKey;
   title: string;
-  description: string;
+  description?: string;
   data: PlpData;
   facets: PlpFacets;
   searchParamsString: string;
@@ -28,6 +28,7 @@ const ROUTE_LABELS: Record<PlpRouteKey, string> = {
 
 export function CatalogShell({ route, title, description, data, facets, searchParamsString, centerTitle = false }: CatalogShellProps) {
   const label = ROUTE_LABELS[route];
+  const isCatalogRoute = route === 'catalogo';
   const searchParams = new URLSearchParams(searchParamsString);
   const hasFilters = facets.activeChips.length > 0;
   const showing = data.items.length;
@@ -64,12 +65,16 @@ export function CatalogShell({ route, title, description, data, facets, searchPa
 
       <header className={centerTitle ? 'mb-6 flex flex-col items-center gap-4 text-center' : 'mb-6 flex flex-wrap items-end justify-between gap-4'}>
         <div className={centerTitle ? 'w-full text-center' : undefined}>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">D&apos;Adriana</p>
+          {isCatalogRoute ? null : (
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">D&apos;Adriana</p>
+          )}
           <h1 className="mt-2 font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{title}</h1>
-          <p className={centerTitle ? 'mx-auto mt-2 max-w-2xl text-center text-sm text-ink/75 sm:text-base' : 'mt-2 max-w-2xl text-sm text-ink/75 sm:text-base'}>{description}</p>
+          {description ? (
+            <p className={centerTitle ? 'mx-auto mt-2 max-w-2xl text-center text-sm text-ink/75 sm:text-base' : 'mt-2 max-w-2xl text-sm text-ink/75 sm:text-base'}>{description}</p>
+          ) : null}
           <p className="mt-3 text-sm text-ink/70">
             <strong className="text-ink">{data.total}</strong> {data.total === 1 ? 'producto' : 'productos'}
-            {' · '}IVA incluido
+            {isCatalogRoute ? null : ' · IVA incluido'}
             {hasFilters ? ' · filtros aplicados' : ''}
           </p>
         </div>

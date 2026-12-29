@@ -4,7 +4,7 @@ test.describe('Catalogo PLP (F1/F2)', () => {
   test('renders catalog page with main landmark and sort control', async ({ page }) => {
     await page.goto('/catalogo');
     await expect(page.locator('main#main')).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1, name: 'Todos nuestros productos' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'TODOS NUESTROS PRODUCTOS' })).toBeVisible();
     await expect(page.getByLabel('Ordenar productos')).toBeVisible();
   });
 
@@ -12,7 +12,7 @@ test.describe('Catalogo PLP (F1/F2)', () => {
     await page.goto('/catalogo');
     await page.getByLabel('Ordenar productos').selectOption('price_asc');
     await expect(page).toHaveURL(/\/catalogo\?sort=price_asc/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Todos nuestros productos' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'TODOS NUESTROS PRODUCTOS' })).toBeVisible();
   });
 
   test('search route shows query in title and noindex-safe empty state', async ({ page }) => {
