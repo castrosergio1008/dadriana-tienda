@@ -59,24 +59,26 @@ const SECTIONS: { heading: string; body: string[] }[] = [
 
 export default function PrivacidadPage() {
   return (
-    <main id="main" tabIndex={-1} className="bg-surface py-12 md:py-16">
-      <div className="mx-auto w-full max-w-3xl px-5 text-ink md:px-6">
+    <main id="main" tabIndex={-1} className="w-full bg-surface py-12 md:py-16">
+      <div className="mx-auto w-full px-5 text-ink md:px-8 lg:px-10">
         <h1 className="font-[family-name:var(--font-serif)] text-3xl md:text-4xl">
           Política de privacidad
         </h1>
         <p className="mt-4 text-ink/75">
           Última actualización: 16 de diciembre de 2026.
         </p>
-        {SECTIONS.map((section) => (
-          <section key={section.heading} className="mt-8">
-            <h2 className="text-xl font-semibold">{section.heading}</h2>
-            {section.body.map((paragraph) => (
-              <p key={paragraph} className="mt-3 leading-relaxed text-ink/80">
-                {paragraph}
-              </p>
-            ))}
-          </section>
-        ))}
+        <div className="grid gap-x-10 lg:grid-cols-2 xl:grid-cols-3">
+          {SECTIONS.map((section) => (
+            <section key={section.heading} className="mt-8">
+              <h2 className="text-xl font-semibold">{section.heading}</h2>
+              {section.body.map((paragraph) => (
+                <p key={paragraph} className="mt-3 leading-relaxed text-ink/80">
+                  {paragraph}
+                </p>
+              ))}
+            </section>
+          ))}
+        </div>
       </div>
     </main>
   );

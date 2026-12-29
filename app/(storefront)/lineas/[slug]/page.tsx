@@ -113,7 +113,7 @@ export default async function LineaPage({ params }: PageParams) {
   };
 
   return (
-    <main id="main" className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+    <main id="main" className="w-full px-5 py-8 md:px-8 md:py-10 lg:px-10">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeProductJsonLd(breadcrumbJsonLd) }}
@@ -131,13 +131,13 @@ export default async function LineaPage({ params }: PageParams) {
 
       <header className="mb-8 overflow-hidden rounded-2xl border border-surface-alt bg-surface">
         {line.banner ? (
-          <div className="relative aspect-[21/9] w-full bg-surface-alt">
+          <div className="relative aspect-[21/9] max-h-[480px] w-full bg-surface-alt">
             <Image
               src={line.banner.url}
               alt={line.bannerAlt?.trim() || line.name}
               fill
               priority
-              sizes="(min-width: 1200px) 1152px, 100vw"
+              sizes="100vw"
               className="object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-black/10 to-transparent" />
@@ -186,7 +186,7 @@ export default async function LineaPage({ params }: PageParams) {
             </div>
           </div>
         ) : (
-          <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4" aria-label="Productos">
+          <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5" aria-label="Productos">
             {items.map((product, index) => (
               <li key={product.slug} className="min-w-0">
                 <ProductCard product={product} showPrice priority={index < 4} showBagButton />
