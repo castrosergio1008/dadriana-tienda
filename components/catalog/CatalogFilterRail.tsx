@@ -1,4 +1,7 @@
-import { getPlpRoutePath, type PlpFacets, type PlpRouteKey } from '@/lib/catalog-plp-shared';
+'use client';
+
+import { getPlpRoutePath, pesosFromCentsParam, type PlpFacets, type PlpRouteKey } from '@/lib/catalog-plp-shared';
+import { useAutoApplyFilters } from './useAutoApplyFilters';
 
 type Props = {
   route: PlpRouteKey;
@@ -6,25 +9,25 @@ type Props = {
   facets: PlpFacets;
 };
 
-function pesosFromCentsParam(searchParams: URLSearchParams, key: string): string {
-  const value = searchParams.get(key);
-  if (!value || !/^\d+$/.test(value)) return '';
-  return String(Math.round(Number(value) / 100));
-}
-
 export function CatalogFilterRail({ route, searchParamsString, facets }: Props) {
   const sp = new URLSearchParams(searchParamsString);
   const action = getPlpRoutePath(route);
   const q = sp.get('q') ?? '';
   const sort = sp.get('sort') ?? 'newest';
+  const { formRef, handleFormSubmit, handleFormChange, handlePriceBlur, handlePriceKeyDown } =
+    useAutoApplyFilters(route, searchParamsString, facets);
 
   return (
-    <form method="get" action={action} className="sticky top-24 space-y-6 rounded-2xl border border-surface-alt bg-white p-4">
+    <form
+      ref={formRef}
+      method="get"
+      action={action}
+      onSubmit={handleFormSubmit}
+      onChange={handleFormChange}
+      className="sticky top-24 space-y-6 rounded-2xl border border-surface-alt bg-white p-4"
+    >
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-ink">Filtros</h2>
-        <button type="submit" className="inline-flex min-h-10 items-center rounded-full bg-primary px-4 text-sm font-semibold text-white hover:opacity-95">
-          Aplicar
-        </button>
       </div>
 
       {q ? <input type="hidden" name="q" value={q} /> : null}
@@ -85,6 +88,8 @@ export function CatalogFilterRail({ route, searchParamsString, facets }: Props) 
               min={0}
               inputMode="numeric"
               defaultValue={pesosFromCentsParam(sp, 'minPriceCents')}
+              onBlur={handlePriceBlur}
+              onKeyDown={handlePriceKeyDown}
               className="mt-1 min-h-11 w-full rounded-lg border border-surface-alt px-3 text-sm text-ink"
               placeholder="0"
             />
@@ -97,6 +102,8 @@ export function CatalogFilterRail({ route, searchParamsString, facets }: Props) 
               min={0}
               inputMode="numeric"
               defaultValue={pesosFromCentsParam(sp, 'maxPriceCents')}
+              onBlur={handlePriceBlur}
+              onKeyDown={handlePriceKeyDown}
               className="mt-1 min-h-11 w-full rounded-lg border border-surface-alt px-3 text-sm text-ink"
               placeholder="200000"
             />
@@ -112,10 +119,6 @@ export function CatalogFilterRail({ route, searchParamsString, facets }: Props) 
           <span className="text-xs text-ink/55">({facets.availableCount})</span>
         </label>
       </fieldset>
-
-      <button type="submit" className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-primary px-4 text-sm font-semibold text-white hover:opacity-95">
-        Aplicar filtros
-      </button>
     </form>
   );
 }

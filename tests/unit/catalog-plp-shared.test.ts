@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildBreadcrumbJsonLd,
+  buildFilterHref,
   buildItemListJsonLd,
   buildPlpHref,
+  filterParamsFromFormData,
   getPlpRoutePath,
+  pesosFromCentsParam,
   resolveCanonicalAndRobots,
+  shouldAutoApplyOnChange,
 } from '../../lib/catalog-plp-shared';
 
 describe('catalog-plp-shared', () => {
@@ -106,5 +110,74 @@ describe('catalog-plp-shared', () => {
       ],
       url: '/catalogo',
     });
+  });
+
+  it('pesosFromCentsParam converts numeric cents to integer pesos and ignores junk', () => {
+    expect(pesosFromCentsParam(new URLSearchParams('minPriceCents=45000'), 'minPriceCents')).toBe('450');
+    expect(pesosFromCentsParam(new URLSearchParams('minPriceCents=-100'), 'minPriceCents')).toBe('');
+    expect(pesosFromCentsParam(new URLSearchParams(), 'minPriceCents')).toBe('');
+  });
+
+  it('filterParamsFromFormData builds clean params from checked filters and prices', () => {
+    const data = new FormData();
+    data.set('q', '  crema  ');
+    data.set('sort', 'price_asc');
+    data.append('usage', 'DAILY');
+    data.append('usage', 'NIGHTLY');
+    data.append('skin', 'DRY');
+    data.set('line', 'cremas');
+    data.set('minPricePesos', '20000');
+    data.set('maxPricePesos', '90000');
+    data.set('available', 'true');
+    data.set('cursor', 'stale-cursor');
+
+    const params = filterParamsFromFormData(data);
+    expect(params.get('q')).toBe('crema');
+    expect(params.get('sort')).toBe('price_asc');
+    expect(params.getAll('usage')).toEqual(['DAILY', 'NIGHTLY']);
+    expect(params.getAll('skin')).toEqual(['DRY']);
+    expect(params.get('line')).toBe('cremas');
+    expect(params.get('minPriceCents')).toBe('2000000');
+    expect(params.get('maxPriceCents')).toBe('9000000');
+    expect(params.get('available')).toBe('true');
+    expect(params.has('cursor')).toBe(false);
+    expect(params.has('minPricePesos')).toBe(false);
+  });
+
+  it('filterParamsFromFormData omits empty, zero or invalid optional values', () => {
+    const data = new FormData();
+    data.set('q', '   ');
+    data.set('sort', 'newest');
+    data.set('line', '');
+    data.set('usage', '   ');
+    data.set('minPricePesos', '0');
+    data.set('maxPricePesos', 'abc');
+    data.set('available', 'on');
+
+    expect(filterParamsFromFormData(data).toString()).toBe('');
+
+    const huge = new FormData();
+    huge.set('minPricePesos', '99999999999999999999');
+    expect(filterParamsFromFormData(huge).toString()).toBe('');
+
+    const boundary = new FormData();
+    boundary.set('maxPricePesos', '1000000000');
+    expect(filterParamsFromFormData(boundary).get('maxPriceCents')).toBe('100000000000');
+  });
+
+  it('buildFilterHref resets pagination and preserves active checkboxes for the route', () => {
+    const data = new FormData();
+    data.append('usage', 'DAILY');
+    data.append('usage', 'WEEKLY');
+    expect(buildFilterHref('catalogo', data)).toBe('/catalogo?usage=DAILY&usage=WEEKLY');
+    expect(buildFilterHref('piel', new FormData())).toBe('/piel');
+  });
+
+  it('shouldAutoApplyOnChange applies checkboxes/radios only (never per-keystroke price typing)', () => {
+    expect(shouldAutoApplyOnChange({ type: 'checkbox' })).toBe(true);
+    expect(shouldAutoApplyOnChange({ type: 'radio' })).toBe(true);
+    expect(shouldAutoApplyOnChange({ type: 'number' })).toBe(false);
+    expect(shouldAutoApplyOnChange({ type: 'text' })).toBe(false);
+    expect(shouldAutoApplyOnChange(null)).toBe(false);
   });
 });

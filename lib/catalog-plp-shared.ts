@@ -103,6 +103,62 @@ export function buildPlpHref(
   return query ? `${base}?${query}` : base;
 }
 
+export function pesosFromCentsParam(searchParams: URLSearchParams, key: string): string {
+  const value = searchParams.get(key);
+  if (!value || !/^\d+$/.test(value)) return '';
+  return String(Math.round(Number(value) / 100));
+}
+
+/**
+ * Builds clean PLP params from a filter form: converts peso inputs to cents and
+ * omits empty or default values so only active filters remain in the URL.
+ */
+export function filterParamsFromFormData(data: FormData): URLSearchParams {
+  const next = new URLSearchParams();
+
+  const q = String(data.get('q') ?? '').trim();
+  if (q) next.set('q', q);
+
+  const sort = String(data.get('sort') ?? 'newest').trim();
+  if (sort && sort !== 'newest') next.set('sort', sort);
+
+  for (const key of ['usage', 'skin'] as const) {
+    for (const value of data.getAll(key)) {
+      const v = String(value).trim();
+      if (v) next.append(key, v);
+    }
+  }
+
+  const line = String(data.get('line') ?? '').trim();
+  if (line) next.set('line', line);
+
+  const maxPriceCents = 100_000_000_000n;
+  for (const [pesoKey, centsKey] of [
+    ['minPricePesos', 'minPriceCents'],
+    ['maxPricePesos', 'maxPriceCents'],
+  ] as const) {
+    const raw = String(data.get(pesoKey) ?? '').trim();
+    if (!/^\d+$/.test(raw)) continue;
+    const cents = BigInt(raw) * 100n;
+    if (cents > 0n && cents <= maxPriceCents) {
+      next.set(centsKey, String(cents));
+    }
+  }
+
+  if (data.get('available') === 'true') next.set('available', 'true');
+
+  return next;
+}
+
+export function buildFilterHref(route: PlpRouteKey, data: FormData): string {
+  // Empty patch resets pagination (cursor) whenever filters change.
+  return buildPlpHref(route, filterParamsFromFormData(data), {});
+}
+
+export function shouldAutoApplyOnChange(target: { type?: string } | null): boolean {
+  return target?.type === 'checkbox' || target?.type === 'radio';
+}
+
 export function buildBreadcrumbJsonLd(route: PlpRouteKey, label: string): Record<string, unknown> {
   const base = getPlpRoutePath(route);
   return {
