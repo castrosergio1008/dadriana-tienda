@@ -15,7 +15,7 @@ const heroFixture: HeroFixture = {
   body: 'Descubre productos para cuidar tu piel y cabello con la calidad que mereces.',
   primaryCta: {
     label: 'Explorar catálogo completo',
-    href: '#categories-title',
+    href: '/catalogo',
   },
 };
 
@@ -57,7 +57,7 @@ describe('HeroCopy CTA alignment', () => {
 
     const anchorMatches = markup.match(/<a\b/g) ?? [];
     expect(anchorMatches).toHaveLength(1);
-    expect(markup).toContain('href="#categories-title"');
+    expect(markup).toContain('href="/catalogo"');
     expect(markup).toContain('>Explorar catálogo completo</a>');
     for (const className of [
       'bg-primary',

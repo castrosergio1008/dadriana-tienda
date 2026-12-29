@@ -139,7 +139,7 @@ test.describe('Home smoke (DB-free)', () => {
     );
     await expect(
       hero.getByRole('link', { name: 'Explorar catálogo completo' }),
-    ).toHaveAttribute('href', '#categories-title');
+    ).toHaveAttribute('href', '/catalogo');
   });
 
   test('hides both curated sections without data @smoke', async ({ page }) => {

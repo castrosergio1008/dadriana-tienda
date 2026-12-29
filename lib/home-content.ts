@@ -348,7 +348,7 @@ export function buildHomeContent(config: HomeConfig): HomeContent {
     hero: {
       headline: APPROVED_HEADLINE,
       body: APPROVED_BODY,
-      primaryCta: { label: 'Explorar catálogo completo', href: '#categories-title' },
+      primaryCta: { label: 'Explorar catálogo completo', href: '/catalogo' },
     },
     navigation: NAVIGATION.map((item) => ({ label: item.label, href: item.href })),
     commitments: [...COMMITMENTS],
