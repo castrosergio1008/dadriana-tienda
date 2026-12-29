@@ -432,20 +432,20 @@ test('Completa tu rutina renders the cross-sell cards without breaking the layou
   );
   expect(overflow).toBeLessThanOrEqual(1);
 
-  // Mobile keeps the same grid at 2 columns without horizontal overflow.
+  // Mobile shows one card per row without horizontal overflow.
   await page.setViewportSize({ width: 375, height: 812 });
   await page.reload();
   const mobileColumns = await grid.evaluate(
     (element) => getComputedStyle(element).gridTemplateColumns.split(' ').length,
   );
-  expect(mobileColumns).toBe(2);
+  expect(mobileColumns).toBe(1);
   const mobileOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(mobileOverflow).toBeLessThanOrEqual(1);
 });
 
-test('La tarjeta enriquecida muestra beneficio, rating, precio, presentación, badge y stretched link', async ({
+test('La tarjeta muestra solo marca, nombre, precio, botón de bolsa y stretched link', async ({
   page,
 }) => {
   const product = await prisma.product.create({
@@ -510,48 +510,46 @@ test('La tarjeta enriquecida muestra beneficio, rating, precio, presentación, b
   const cards = section.locator('article');
   await expect(cards).toHaveCount(4);
 
-  // Rating card: benefit, presentation, meaningful rating, sale badge and the
-  // compare-at price struck through next to the reference price.
+  // Simplified card: brand, name, price (with optional compare-at) and the bag
+  // button; benefit, size, skin type, rating, badges and availability chips are
+  // not rendered.
   const rated = section.locator('article').filter({ hasText: 'Sérum valorado' });
-  await expect(rated.getByText('Ilumina visiblemente')).toBeVisible();
-  await expect(rated.getByText('30 ml')).toBeVisible();
-  await expect(rated.getByText('Mixta')).toBeVisible();
-  await expect(rated.getByText('4,6 (23)')).toBeVisible();
+  await expect(rated.getByText("D'Adriana")).toBeVisible();
+  await expect(rated.getByRole('heading', { name: 'Sérum valorado' })).toBeVisible();
   await expect(rated.getByText('$ 60.000')).toBeVisible();
   await expect(rated.getByText('$ 80.000')).toBeVisible();
   await expect(rated.locator('span.line-through')).toHaveText('$ 80.000');
-  await expect(rated.getByText('Oferta')).toBeVisible();
-  await expect(rated.getByText('Disponible')).toBeVisible();
+  await expect(
+    rated.getByRole('button', { name: 'Agregar a mi bolsa' }),
+  ).toBeVisible();
 
-  // Out of stock: the badge wins, the availability chip and the image overlay
-  // are present, and the CTA still points to the sheet (never a buy action).
+  await expect(rated.getByText('Ilumina visiblemente')).toHaveCount(0);
+  await expect(rated.getByText('30 ml')).toHaveCount(0);
+  await expect(rated.getByText('Mixta')).toHaveCount(0);
+  await expect(rated.getByText('4,6 (23)')).toHaveCount(0);
+  await expect(rated.getByText('Oferta')).toHaveCount(0);
+  await expect(rated.getByText('Disponible')).toHaveCount(0);
+
+  // Out of stock keeps only the non-text media dim overlay and the link to the
+  // sheet; no "Agotado" text badge or chip is rendered.
   const soldOut = section.locator('article').filter({ hasText: 'Crema agotada' });
-  // Badge and availability chip both say "Agotado"; the badge wins alone.
-  await expect(soldOut.getByText('Agotado')).toHaveCount(2);
-  await expect(soldOut.getByText('4,8 (5)')).toBeVisible();
-  // Exactly one decorative overlay dims the media square.
+  await expect(soldOut.getByText('Agotado')).toHaveCount(0);
+  await expect(soldOut.getByText('4,8 (5)')).toHaveCount(0);
   await expect(soldOut.locator('div[aria-hidden="true"]')).toHaveCount(1);
   await expect(soldOut.locator('a').first()).toHaveAttribute(
     'href',
     '/productos/enriquecido-agotado',
   );
 
-  // `new` and `low_stock` badges render their approved copy.
   await expect(
-    section
-      .locator('article')
-      .filter({ hasText: 'Novedad reciente' })
-      .getByText('Novedad', { exact: true }),
-  ).toBeVisible();
+    section.getByText('Novedad', { exact: true }),
+  ).toHaveCount(0);
   await expect(
-    section
-      .locator('article')
-      .filter({ hasText: 'Últimas unidades' })
-      .getByText('Últimas', { exact: true }),
-  ).toBeVisible();
+    section.getByText('Últimas', { exact: true }),
+  ).toHaveCount(0);
 
-  // One focus stop per card: the link owns the whole card through its
-  // `::after` stretched hit area, and its accessible name includes the product.
+  // The stretched link covers the card through its `::after` hit area and its
+  // accessible name includes the product; the bag button stays above it (`z-10`).
   for (const card of await cards.all()) {
     await expect(card.locator('a')).toHaveCount(1);
     const link = card.locator('a').first();
@@ -566,9 +564,9 @@ test('La tarjeta enriquecida muestra beneficio, rating, precio, presentación, b
     expect(stretched.content).toBe('""');
   }
 
-  // Axe AA over the enriched grid.
+  // Axe AA over the simplified grid.
   await page.addScriptTag({ content: axeSource });
-  await expectCleanAxe(page, 'enriched product cards');
+  await expectCleanAxe(page, 'simplified product cards');
 });
 
 test('draft, deleted and unknown products answer 404', async ({ page }) => {

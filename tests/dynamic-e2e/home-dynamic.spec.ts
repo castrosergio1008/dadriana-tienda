@@ -670,7 +670,7 @@ test('HOME-E2E-59: show_prices_in_home toggles the reference price without a reb
   }
 });
 
-test('HOME-E2E-60: the enriched card shows benefit, rating, price, badge and chip in the Home grid', async ({
+test('HOME-E2E-60: the card shows only brand, name, price and bag CTA in the Home grid', async ({
   page,
 }) => {
   await getPrisma().product.update({
@@ -698,20 +698,26 @@ test('HOME-E2E-60: the enriched card shows benefit, rating, price, badge and chi
       });
       const card = region.locator('article').filter({ hasText: SERUM.name });
       await expect(card).toBeVisible();
-      await expect(card.getByText('Hidrata')).toBeVisible();
-      await expect(card.getByText('400 ml · Seca')).toBeVisible();
-      await expect(card.getByText('4,6 (23)')).toBeVisible();
+      await expect(card.getByText("D'Adriana")).toBeVisible();
+      await expect(card.getByRole('heading', { name: SERUM.name })).toBeVisible();
       await expect(card.getByText('$ 45.000')).toBeVisible();
       await expect(card.getByText('$ 60.000')).toBeVisible();
-      await expect(card.getByText('Oferta')).toBeVisible();
-      await expect(card.getByText('Disponible')).toBeVisible();
+      await expect(
+        card.getByRole('button', { name: 'Agregar a mi bolsa' }),
+      ).toBeVisible();
+
+      await expect(card.getByText('Hidrata')).toHaveCount(0);
+      await expect(card.getByText('400 ml · Seca')).toHaveCount(0);
+      await expect(card.getByText('4,6 (23)')).toHaveCount(0);
+      await expect(card.getByText('Oferta')).toHaveCount(0);
+      await expect(card.getByText('Disponible')).toHaveCount(0);
       await expect(card.locator('a')).toHaveAttribute(
         'aria-label',
         `Ver producto: ${SERUM.name}`,
       );
 
       await page.addScriptTag({ content: axeSource });
-      await expectCleanAxe(page, 'enriched Home card');
+      await expectCleanAxe(page, 'simplified Home card');
     });
   } finally {
     await getPrisma().product.update({

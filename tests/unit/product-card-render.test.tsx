@@ -48,4 +48,38 @@ describe('ProductCard (render)', () => {
     expect(cover).toBeDefined();
     expect(cover?.priority).toBe(true);
   });
+
+  it('renders only brand, name, price and bag button as information', () => {
+    imageProps.length = 0;
+    const html = renderToStaticMarkup(
+      <ProductCard
+        product={{
+          ...product,
+          brand: 'Marca Demo',
+          benefit: 'Hidratacion profunda',
+          size: '400 ml',
+          presentationLabel: '400 ml',
+          skinTypeLabel: 'Piel seca',
+          ratingAverage: 4.8,
+          ratingCount: 12,
+          badge: 'sale',
+          compareAtPrice: '$ 55.000',
+        }}
+        showPrice
+      />,
+    );
+
+    expect(html).toContain('Marca Demo');
+    expect(html).toContain('Crema facial');
+    expect(html).toContain('$ 45.000');
+    expect(html).toContain('$ 55.000');
+    expect(html).toContain('Agregar a mi bolsa');
+
+    expect(html).not.toContain('Hidratacion profunda');
+    expect(html).not.toContain('400 ml');
+    expect(html).not.toContain('Piel seca');
+    expect(html).not.toContain('4,8');
+    expect(html).not.toContain('Oferta');
+    expect(html).not.toContain('Disponible');
+  });
 });
