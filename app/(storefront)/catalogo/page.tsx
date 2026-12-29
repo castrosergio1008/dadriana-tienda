@@ -55,7 +55,8 @@ export default async function CatalogoPage({ searchParams }: PageProps) {
       ) : null}
       <CatalogShell
         route="catalogo"
-        title="Catálogo"
+        title="Todos nuestros productos"
+        centerTitle
         description="Descubre productos seleccionados para tu rutina de piel y cabello. Filtra por lo que necesitas y abre la ficha para comprar por WhatsApp."
         data={data}
         facets={facets}
