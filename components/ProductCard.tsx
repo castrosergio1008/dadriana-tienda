@@ -160,7 +160,7 @@ export function ProductCard({
             fill
             priority={priority}
             loading={priority ? undefined : 'lazy'}
-            sizes="(min-width: 1024px) 270px, (min-width: 768px) 30vw, 45vw"
+            sizes="(min-width: 1024px) 270px, (min-width: 768px) 30vw, 90vw"
             className={[
               'object-cover transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none',
               'group-hover:scale-[1.04] group-focus-within:scale-[1.04] motion-reduce:group-hover:scale-100 motion-reduce:group-focus-within:scale-100',
@@ -173,7 +173,7 @@ export function ProductCard({
               alt=""
               aria-hidden="true"
               fill
-              sizes="(min-width: 1024px) 270px, (min-width: 768px) 30vw, 45vw"
+              sizes="(min-width: 1024px) 270px, (min-width: 768px) 30vw, 90vw"
               className="object-cover opacity-0 transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none group-hover:opacity-100 group-hover:scale-[1.04] group-focus-within:opacity-100 group-focus-within:scale-[1.04] motion-reduce:group-hover:scale-100 motion-reduce:group-focus-within:scale-100"
             />
           ) : null}

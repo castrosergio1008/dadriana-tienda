@@ -164,7 +164,7 @@ export function PrototypeHighlights({
                 key={highlight.slug}
                 id={`destacado-${index + 1}`}
                 tabIndex={-1}
-                className="w-[calc((100%-1.25rem)/2)] shrink-0 snap-start scroll-mt-28 rounded-card md:w-[calc((100%-2.5rem)/3)] lg:w-[calc((100%-3.75rem)/4)]"
+                className="w-full shrink-0 snap-start scroll-mt-28 rounded-card md:w-[calc((100%-2.5rem)/3)] lg:w-[calc((100%-3.75rem)/4)]"
               >
                 <ProductCard
                   product={{
