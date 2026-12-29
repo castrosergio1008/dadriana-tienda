@@ -106,7 +106,7 @@ export function CatalogShell({ route, title, description, data, facets, searchPa
               {hasFilters && data.suggestions.length > 0 ? (
                 <div className="mt-10 text-left">
                   <h3 className="text-sm font-semibold uppercase tracking-[0.12em] text-ink/70">Te puede interesar (no coinciden con tus filtros)</h3>
-                  <ul className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5" aria-label="Productos sugeridos">
+                  <ul className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4" aria-label="Productos sugeridos">
                     {data.suggestions.map((product) => (
                       <li key={product.slug} className="min-w-0">
                         <ProductCard product={product} showPrice showBagButton />
@@ -121,7 +121,7 @@ export function CatalogShell({ route, title, description, data, facets, searchPa
               <p className="mb-4 text-sm text-ink/70" aria-live="polite">
                 Mostrando <strong className="text-ink">{showing}</strong> de <strong className="text-ink">{data.total}</strong> productos{hasCursor ? ' (página siguiente)' : ''}
               </p>
-              <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5" aria-label="Productos">
+              <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4" aria-label="Productos">
                 {data.items.map((product, index) => (
                   <li key={product.slug} className="min-w-0">
                     <ProductCard
