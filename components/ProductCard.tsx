@@ -111,18 +111,18 @@ export function ProductCard({
         </div>
       ) : null}
 
-      <div className="flex flex-1 flex-col gap-2 p-4">
+      <div className="flex flex-1 flex-col gap-2 p-4 text-center">
         {product.brand ? (
           <p className="text-xs font-semibold tracking-[0.06em] text-primary">
             {product.brand}
           </p>
         ) : null}
-        <h3 className="line-clamp-2 font-[family-name:var(--font-sans)] text-lg font-semibold leading-snug text-ink">
+        <h3 className="line-clamp-2 font-[family-name:var(--font-sans)] text-lg font-normal leading-snug text-ink">
           {product.name}
         </h3>
         {showPrice && product.priceLabel ? (
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-lg font-semibold text-ink">
+          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+            <span className="text-lg font-normal text-ink">
               {product.priceLabel}
             </span>
             {product.compareAtPrice ? (
