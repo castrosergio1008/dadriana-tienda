@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { ProductCard } from '@/components/ProductCard';
 import { buildPlpHref, type PlpData, type PlpFacets, type PlpRouteKey } from '@/lib/catalog-plp';
@@ -68,7 +69,20 @@ export function CatalogShell({ route, title, description, data, facets, searchPa
           {isCatalogRoute ? null : (
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">D&apos;Adriana</p>
           )}
-          <h1 className="mt-2 font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{title}</h1>
+          {isCatalogRoute ? (
+            <h1 className="catalog-title mt-2 font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+              {title.split(' ').map((word, index) => (
+                <Fragment key={`${word}-${index}`}>
+                  {index > 0 ? ' ' : null}
+                  <span className="catalog-title__word" style={{ animationDelay: `${index * 80}ms` }}>
+                    {word}
+                  </span>
+                </Fragment>
+              ))}
+            </h1>
+          ) : (
+            <h1 className="mt-2 font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{title}</h1>
+          )}
           {description ? (
             <p className={centerTitle ? 'mx-auto mt-2 max-w-2xl text-center text-sm text-ink/75 sm:text-base' : 'mt-2 max-w-2xl text-sm text-ink/75 sm:text-base'}>{description}</p>
           ) : null}

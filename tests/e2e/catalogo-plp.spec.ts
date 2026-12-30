@@ -203,4 +203,46 @@ test.describe('Catalogo PLP (F1/F2)', () => {
     await expect(dialog).toBeHidden();
     await expect(page).toHaveURL((url) => url.searchParams.get('available') === 'true');
   });
+
+  test('catalog title microinteraction keeps accessible name, reacts on hover and respects reduced motion', async ({ page }) => {
+    await page.goto('/catalogo');
+    const heading = page.getByRole('heading', { level: 1, name: 'TODOS NUESTROS PRODUCTOS' });
+    await expect(heading).toBeVisible();
+    await expect(heading).toHaveClass(/catalog-title/);
+    await expect(heading.locator('.catalog-title__word')).toHaveCount(3);
+
+    // Hover tints the text to brand green (#1B5D4A) once transitions settle.
+    await heading.hover();
+    await expect
+      .poll(async () => heading.evaluate((el) => getComputedStyle(el).color))
+      .toBe('rgb(27, 93, 74)');
+
+    // Other routes sharing CatalogShell keep the plain heading.
+    await page.goto('/piel');
+    const pielHeading = page.getByRole('heading', { level: 1, name: 'Piel' });
+    await expect(pielHeading).toBeVisible();
+    await expect(pielHeading).not.toHaveClass(/catalog-title/);
+
+    // Reduced motion disables animations while keeping text and underline visible.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/catalogo');
+    await heading.hover();
+    const wordMotion = await heading.evaluate((el) => {
+      const word = el.querySelector('.catalog-title__word');
+      const wordStyle = word ? getComputedStyle(word) : null;
+      const afterStyle = getComputedStyle(el, '::after');
+      return {
+        wordAnimation: wordStyle?.animationName,
+        wordOpacity: wordStyle?.opacity,
+        afterAnimation: afterStyle.animationName,
+        afterTransform: afterStyle.transform,
+        hoverTransform: getComputedStyle(el).transform,
+      };
+    });
+    expect(wordMotion.wordAnimation).toBe('none');
+    expect(wordMotion.wordOpacity).toBe('1');
+    expect(wordMotion.afterAnimation).toBe('none');
+    expect(wordMotion.afterTransform).toContain('matrix(1,');
+    expect(wordMotion.hoverTransform).toBe('none');
+  });
 });

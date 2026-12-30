@@ -144,7 +144,8 @@ section.hero {
 
   .group:hover .group-hover\:scale-\[1\.02\],
   .group:hover .group-hover\:translate-x-1,
-  .hover\:-translate-y-0\.5:hover {
+  .hover\:-translate-y-0\.5:hover,
+  .catalog-title:hover {
     transform: none !important;
   }
 }
@@ -164,4 +165,75 @@ section.hero {
 
 .hero__copy {
   animation: hero-rise 0.7s ease-out both;
+}
+
+/* Catalog title microinteraction (/catalogo only): words rise with a soft
+   stagger while a champagne accent rule draws underneath. On hover or touch
+   press the text tints to brand green and the accent rule widens. Only GPU-friendly
+   transforms/opacity and pseudo-element sizing animate (zero layout shift); the
+   global prefers-reduced-motion block disables animations/transitions and leaves
+   the base styles (opacity 1, underline scaleX(1)) fully visible. */
+.catalog-title {
+  position: relative;
+  display: inline-block;
+  padding-bottom: 0.18em;
+  transition: color 0.35s ease, transform 0.35s ease;
+}
+
+.catalog-title__word {
+  display: inline-block;
+  animation: catalog-word-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.catalog-title::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: min(7rem, 42%);
+  height: 2px;
+  border-radius: 999px;
+  background-color: var(--color-accent);
+  transform: translateX(-50%) scaleX(1);
+  animation: catalog-title-line 0.6s ease-out 0.28s both;
+  transition: width 0.35s ease, background-color 0.35s ease;
+}
+
+@media (hover: hover) {
+  .catalog-title:hover {
+    color: var(--color-primary);
+    transform: translateY(-2px);
+  }
+
+  .catalog-title:hover::after {
+    width: min(11rem, 76%);
+  }
+}
+
+.catalog-title:active {
+  color: var(--color-primary);
+}
+
+.catalog-title:active::after {
+  width: min(11rem, 76%);
+}
+
+@keyframes catalog-word-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.45em);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes catalog-title-line {
+  from {
+    transform: translateX(-50%) scaleX(0);
+  }
+  to {
+    transform: translateX(-50%) scaleX(1);
+  }
 }
