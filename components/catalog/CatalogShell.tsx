@@ -86,17 +86,21 @@ export function CatalogShell({ route, title, description, data, facets, searchPa
           {description ? (
             <p className={centerTitle ? 'mx-auto mt-2 max-w-2xl text-center text-sm text-ink/75 sm:text-base' : 'mt-2 max-w-2xl text-sm text-ink/75 sm:text-base'}>{description}</p>
           ) : null}
-          <p className="mt-3 text-sm text-ink/70">
-            <strong className="text-ink">{data.total}</strong> {data.total === 1 ? 'producto' : 'productos'}
-            {isCatalogRoute ? null : ' · IVA incluido'}
-            {hasFilters ? ' · filtros aplicados' : ''}
-          </p>
+          {isCatalogRoute ? null : (
+            <p className="mt-3 text-sm text-ink/70">
+              <strong className="text-ink">{data.total}</strong> {data.total === 1 ? 'producto' : 'productos'}
+              {' · IVA incluido'}
+              {hasFilters ? ' · filtros aplicados' : ''}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <div className="lg:hidden">
             <CatalogFilterSheet route={route} searchParamsString={searchParamsString} facets={facets} />
           </div>
-          <CatalogSort route={route} searchParamsString={searchParamsString} currentSort={data.filters.sort} />
+          {isCatalogRoute ? null : (
+            <CatalogSort route={route} searchParamsString={searchParamsString} currentSort={data.filters.sort} />
+          )}
         </div>
       </header>
 

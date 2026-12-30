@@ -1,18 +1,20 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Catalogo PLP (F1/F2)', () => {
-  test('renders catalog page with main landmark and sort control', async ({ page }) => {
+  test('renders catalog page with main landmark and without sort/count copy', async ({ page }) => {
     await page.goto('/catalogo');
     await expect(page.locator('main#main')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'TODOS NUESTROS PRODUCTOS' })).toBeVisible();
-    await expect(page.getByLabel('Ordenar productos')).toBeVisible();
+    await expect(page.getByLabel('Ordenar productos')).toHaveCount(0);
+    await expect(page.locator('header').getByText(/\b\d+\s+productos?\b/i)).toHaveCount(0);
   });
 
-  test('sort updates URL and preserves route', async ({ page }) => {
-    await page.goto('/catalogo');
+  test('sort updates URL and preserves route on non-catalog PLP', async ({ page }) => {
+    await page.goto('/piel');
+    await expect(page.getByLabel('Ordenar productos')).toBeVisible();
     await page.getByLabel('Ordenar productos').selectOption('price_asc');
-    await expect(page).toHaveURL(/\/catalogo\?sort=price_asc/);
-    await expect(page.getByRole('heading', { level: 1, name: 'TODOS NUESTROS PRODUCTOS' })).toBeVisible();
+    await expect(page).toHaveURL(/\/piel\?sort=price_asc/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Piel' })).toBeVisible();
   });
 
   test('search route shows query in title and noindex-safe empty state', async ({ page }) => {
