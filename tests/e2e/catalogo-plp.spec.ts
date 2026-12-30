@@ -48,13 +48,17 @@ test.describe('Catalogo PLP (F1/F2)', () => {
     const usageValue = await usageCheckbox.getAttribute('value');
     expect(usageValue).toBeTruthy();
 
+    const clearAllLink = page.getByRole('link', { name: 'Limpiar todo' });
+
     await usageCheckbox.click();
     await expect(page).toHaveURL((url) => url.searchParams.getAll('usage').includes(usageValue!));
     await expect(usageCheckbox).toBeChecked();
+    await expect(clearAllLink).toBeVisible();
 
     await usageCheckbox.click();
     await expect(page).toHaveURL((url) => !url.searchParams.has('usage'));
     await expect(usageCheckbox).not.toBeChecked();
+    await expect(clearAllLink).not.toBeVisible();
 
     // Removing filters from chips ("Limpiar todo") also syncs the checkboxes.
     const availableCheckbox = railForm.locator('input[name="available"]');
@@ -73,6 +77,93 @@ test.describe('Catalogo PLP (F1/F2)', () => {
     await page.goBack();
     await expect(page).toHaveURL((url) => !url.searchParams.has('available'));
     await expect(availableCheckbox).not.toBeChecked();
+  });
+
+  test('desktop filters compose rapid checkbox clicks without dropping earlier selections', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/catalogo');
+
+    const railForm = page.locator('aside form');
+    const usageCheckbox = railForm.locator('input[name="usage"][type="checkbox"]').first();
+    const skinCheckbox = railForm.locator('input[name="skin"][type="checkbox"]').first();
+    const usageValue = await usageCheckbox.getAttribute('value');
+    const skinValue = await skinCheckbox.getAttribute('value');
+    expect(usageValue).toBeTruthy();
+    expect(skinValue).toBeTruthy();
+
+    // Toggle two different filter groups back-to-back without waiting in between.
+    await usageCheckbox.click();
+    await skinCheckbox.click();
+
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.getAll('usage').includes(usageValue!) &&
+        url.searchParams.getAll('skin').includes(skinValue!),
+    );
+    await expect(usageCheckbox).toBeChecked();
+    await expect(skinCheckbox).toBeChecked();
+  });
+
+  test('Back during rapid filter clicks syncs checkboxes even when landing on an intermediate pushed query', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/catalogo');
+
+    const railForm = page.locator('aside form');
+    const usageCheckbox = railForm.locator('input[name="usage"][type="checkbox"]').first();
+    const skinCheckbox = railForm.locator('input[name="skin"][type="checkbox"]').first();
+    const usageValue = await usageCheckbox.getAttribute('value');
+    const skinValue = await skinCheckbox.getAttribute('value');
+    expect(usageValue).toBeTruthy();
+    expect(skinValue).toBeTruthy();
+
+    // H0 has both filters; H1 (current before the burst) only has `usage`.
+    await page.goto(`/catalogo?usage=${usageValue}&skin=${skinValue}`);
+    await page.goto(`/catalogo?usage=${usageValue}`);
+    await expect(usageCheckbox).toBeChecked();
+    await expect(skinCheckbox).not.toBeChecked();
+
+    // Hold client RSC fetches so the burst cannot commit history entries before Back.
+    let releaseNavigations!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseNavigations = resolve;
+    });
+    await page.route(
+      (url) => url.pathname === '/catalogo',
+      async (route) => {
+        const request = route.request();
+        const isRscFetch =
+          request.headers()['rsc'] === '1' || new URL(request.url()).searchParams.has('_rsc');
+        if (isRscFetch) {
+          await gate;
+        }
+        await route.continue();
+      },
+    );
+
+    try {
+      // Push #1 targets H0's exact query; push #2 removes `usage`. Neither commits yet.
+      await skinCheckbox.click();
+      await usageCheckbox.click();
+      await expect(usageCheckbox).not.toBeChecked();
+      await expect(skinCheckbox).toBeChecked();
+
+      await page.evaluate(() => window.history.back());
+      await page.waitForURL(
+        (url) =>
+          url.searchParams.getAll('usage').includes(usageValue!) &&
+          url.searchParams.getAll('skin').includes(skinValue!),
+      );
+    } finally {
+      releaseNavigations();
+    }
+
+    // Wait for Back's server render (2 filter chips + "Limpiar todo" = 3 links).
+    await expect(page.locator('[aria-label="Filtros activos"] a')).toHaveCount(3);
+    await expect(usageCheckbox).toBeChecked();
+    await expect(skinCheckbox).toBeChecked();
+    await expect
+      .poll(async () => `${await usageCheckbox.isChecked()}:${await skinCheckbox.isChecked()}`)
+      .toBe('true:true');
   });
 
   test('desktop price filter applies on Enter and on blur without Apply buttons', async ({ page }) => {

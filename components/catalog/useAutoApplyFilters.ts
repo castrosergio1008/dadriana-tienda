@@ -14,9 +14,14 @@ import {
  * Auto-applies filter forms without submit buttons:
  * - checkboxes and radios apply immediately on change;
  * - price inputs apply on blur (only when changed) or Enter;
- * - uncontrolled inputs stay in sync with URL changes (chips, clear-all, back)
- *   via property updates instead of remounting, so focus is never lost.
+ * - uncontrolled inputs are never overwritten by intermediate renders of our own
+ *   filter navigations (so rapid clicks compose without flicker or lost clicks);
+ * - external URL changes (chips, clear-all, sort, Back/Forward) sync DOM properties
+ *   directly instead of remounting, so focus is never lost.
  */
+/** Safety bound so a superseded burst can never keep refs pending indefinitely. */
+const FILTER_BURST_MAX_AGE_MS = 5_000;
+
 export function useAutoApplyFilters(
   route: PlpRouteKey,
   searchParamsString: string,
@@ -24,16 +29,76 @@ export function useAutoApplyFilters(
 ) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+  const latestPushedQueryRef = useRef<string | null>(null);
+  const pendingQueriesRef = useRef<Set<string>>(new Set());
+  const burstStartedAtRef = useRef<number>(0);
+
+  const resetOwnNavigationTracking = useCallback(() => {
+    pendingQueriesRef.current.clear();
+    latestPushedQueryRef.current = null;
+    burstStartedAtRef.current = 0;
+  }, []);
+
+  // External navigation intents (Back/Forward, chips, clear-all, sort, pagination)
+  // clear self-push tracking in the capture phase, before Next's router handles the
+  // event. This ensures a popstate or Link landing on a query from an earlier
+  // in-flight burst is always treated as external and synced from server state.
+  useEffect(() => {
+    const handleExternalIntent = (event: Event) => {
+      if (event.type === 'popstate') {
+        resetOwnNavigationTracking();
+        return;
+      }
+      const form = formRef.current;
+      const target = event.target;
+      if (!form || !(target instanceof Node) || !form.contains(target)) {
+        resetOwnNavigationTracking();
+      }
+    };
+
+    window.addEventListener('popstate', handleExternalIntent, true);
+    document.addEventListener('click', handleExternalIntent, true);
+    document.addEventListener('change', handleExternalIntent, true);
+    return () => {
+      window.removeEventListener('popstate', handleExternalIntent, true);
+      document.removeEventListener('click', handleExternalIntent, true);
+      document.removeEventListener('change', handleExternalIntent, true);
+    };
+  }, [resetOwnNavigationTracking]);
 
   const applyForm = useCallback(
     (form: HTMLFormElement | null) => {
       if (!form) return;
-      router.push(buildFilterHref(route, new FormData(form)), { scroll: false });
+      const href = buildFilterHref(route, new FormData(form));
+      const query = new URL(href, window.location.origin).search.slice(1);
+      if (latestPushedQueryRef.current === null) {
+        burstStartedAtRef.current = Date.now();
+      }
+      latestPushedQueryRef.current = query;
+      pendingQueriesRef.current.add(query);
+      router.push(href, { scroll: false });
     },
     [route, router],
   );
 
   useEffect(() => {
+    const burstExpired =
+      latestPushedQueryRef.current !== null &&
+      Date.now() - burstStartedAtRef.current > FILTER_BURST_MAX_AGE_MS;
+
+    if (!burstExpired && pendingQueriesRef.current.has(searchParamsString)) {
+      // Result of one of our own filter pushes within the active burst: the
+      // uncontrolled DOM already reflects every user click, so leave it untouched.
+      if (latestPushedQueryRef.current === searchParamsString) {
+        resetOwnNavigationTracking();
+      }
+      return;
+    }
+
+    // External navigation (chips, clear-all, sort, pagination, Back/Forward) or an
+    // expired burst: sync DOM inputs from committed URL/facets without remounting.
+    resetOwnNavigationTracking();
+
     const form = formRef.current;
     if (!form) return;
 
@@ -66,7 +131,7 @@ export function useAutoApplyFilters(
         }
       }
     }
-  }, [facets, searchParamsString]);
+  }, [facets, searchParamsString, resetOwnNavigationTracking]);
 
   function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
