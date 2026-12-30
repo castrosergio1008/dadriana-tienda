@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Jost, Marcellus } from 'next/font/google';
+import localFont from 'next/font/local';
 import { SkipLink } from '@/components/SkipLink';
 import { getLocalHomeMedia } from '@/lib/home-media';
 import {
@@ -10,18 +10,20 @@ import {
 } from '@/lib/site-metadata';
 import './globals.css';
 
-// DD-HOME-31: Marcellus (headings, 400 only) + Jost (text/UI, 400/500/600).
-// next/font self-hosts the woff2 files and defines the theme variables.
-const jost = Jost({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
+// DD-HOME-31: Marcellus (headings, 400 only) + Jost (text/UI, variable 100-900).
+// Local woff2 assets avoid build-time requests to Google Fonts (Vercel build failure
+// in next/font Google loader). next/font/local still self-hosts with hashed URLs and
+// defines the same theme variables.
+const jost = localFont({
+  src: './fonts/jost-latin.woff2',
+  weight: '100 900',
   display: 'swap',
   variable: '--font-sans',
 });
 
-const marcellus = Marcellus({
-  subsets: ['latin'],
-  weight: ['400'],
+const marcellus = localFont({
+  src: './fonts/marcellus-latin-400.woff2',
+  weight: '400',
   display: 'swap',
   variable: '--font-serif',
 });
