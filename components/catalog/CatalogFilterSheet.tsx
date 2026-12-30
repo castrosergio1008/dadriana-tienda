@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { pesosFromCentsParam, type PlpFacets, type PlpRouteKey } from '@/lib/catalog-plp-shared';
+import { type PlpFacets, type PlpRouteKey } from '@/lib/catalog-plp-shared';
+import { CatalogPriceSlider } from './CatalogPriceSlider';
 import { useAutoApplyFilters } from './useAutoApplyFilters';
 
 type Props = {
@@ -17,7 +18,7 @@ export function CatalogFilterSheet({ route, searchParamsString, facets }: Props)
   const sp = useMemo(() => new URLSearchParams(searchParamsString), [searchParamsString]);
   const q = sp.get('q') ?? '';
   const sort = sp.get('sort') ?? 'newest';
-  const { formRef, handleFormSubmit, handleFormChange, handlePriceBlur, handlePriceKeyDown } =
+  const { formRef, applyForm, handleFormSubmit, handleFormChange, isOwnFilterQuery } =
     useAutoApplyFilters(route, searchParamsString, facets);
 
   useEffect(() => {
@@ -123,14 +124,13 @@ export function CatalogFilterSheet({ route, searchParamsString, facets }: Props)
           <fieldset className="mb-5 space-y-2">
             <legend className="mb-2 text-sm font-semibold text-ink">Precio (COP)</legend>
             <p className="text-xs text-ink/60">Filtra por precio en pesos colombianos (IVA incluido).</p>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="text-xs text-ink/70">Mínimo
-                <input type="number" name="minPricePesos" min={0} inputMode="numeric" defaultValue={pesosFromCentsParam(sp, 'minPriceCents')} onBlur={handlePriceBlur} onKeyDown={handlePriceKeyDown} className="mt-1 min-h-11 w-full rounded-lg border border-surface-alt px-3 text-sm text-ink" placeholder="0" />
-              </label>
-              <label className="text-xs text-ink/70">Máximo
-                <input type="number" name="maxPricePesos" min={0} inputMode="numeric" defaultValue={pesosFromCentsParam(sp, 'maxPriceCents')} onBlur={handlePriceBlur} onKeyDown={handlePriceKeyDown} className="mt-1 min-h-11 w-full rounded-lg border border-surface-alt px-3 text-sm text-ink" placeholder="200000" />
-              </label>
-            </div>
+            <CatalogPriceSlider
+              searchParamsString={searchParamsString}
+              minBoundCents={facets.priceBounds.minCents}
+              maxBoundCents={facets.priceBounds.maxCents}
+              onCommit={() => applyForm(formRef.current)}
+              isOwnFilterQuery={isOwnFilterQuery}
+            />
           </fieldset>
 
           <fieldset className="mb-5 space-y-2">

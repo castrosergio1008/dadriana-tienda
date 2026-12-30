@@ -1,4 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
+
+// SSR markup is visible before React hydrates it; wait for the element's fiber so
+// keyboard events reach React handlers even on cold dev route compilation.
+async function expectHydrated(locator: Locator): Promise<void> {
+  await expect
+    .poll(() =>
+      locator.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactFiber$'))),
+    )
+    .toBe(true);
+}
 
 test.describe('Catalogo PLP (F1/F2)', () => {
   test('renders catalog page with main landmark and without sort/count copy', async ({ page }) => {
@@ -168,21 +178,79 @@ test.describe('Catalogo PLP (F1/F2)', () => {
       .toBe('true:true');
   });
 
-  test('desktop price filter applies on Enter and on blur without Apply buttons', async ({ page }) => {
+  test('desktop price slider applies on keyboard commit and only after pointer drag release', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/catalogo');
 
     const railForm = page.locator('aside form');
-    const minPrice = railForm.locator('input[name="minPricePesos"]');
-    await minPrice.fill('20000');
-    await minPrice.press('Enter');
-    await expect(page).toHaveURL((url) => url.searchParams.get('minPriceCents') === '2000000');
+    const minRange = railForm.getByRole('slider', { name: 'Precio mínimo' });
+    const maxRange = railForm.getByRole('slider', { name: 'Precio máximo' });
+    await expect(minRange).toBeVisible();
+    await expect(maxRange).toBeVisible();
 
-    const maxPrice = railForm.locator('input[name="maxPricePesos"]');
-    await maxPrice.fill('150000');
-    await expect(page).toHaveURL((url) => url.searchParams.get('maxPriceCents') === null);
-    await maxPrice.blur();
-    await expect(page).toHaveURL((url) => url.searchParams.get('maxPriceCents') === '15000000');
+    const minAttr = Number(await minRange.getAttribute('min'));
+    const maxAttr = Number(await maxRange.getAttribute('max'));
+    const stepAttr = Number(await minRange.getAttribute('step'));
+    const expectedMinCents = String((minAttr + stepAttr) * 100);
+
+    // Keyboard interaction commits after a short keyup debounce.
+    await minRange.scrollIntoViewIfNeeded();
+    await expectHydrated(minRange);
+    await minRange.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('minPriceCents') === expectedMinCents,
+      { timeout: 20_000 },
+    );
+
+    // Drag the max thumb left: UI updates locally, URL only changes on release.
+    await maxRange.scrollIntoViewIfNeeded();
+    const initialMaxValue = Number(await maxRange.inputValue());
+    const initialMaxLabel = await maxRange.getAttribute('aria-valuetext');
+    const box = await maxRange.boundingBox();
+    expect(box).not.toBeNull();
+    const thumbWidth = 20;
+    const ratio = (initialMaxValue - minAttr) / (maxAttr - minAttr);
+    const thumbX = box!.x + thumbWidth / 2 + ratio * (box!.width - thumbWidth);
+    const y = box!.y + box!.height / 2;
+    const dx = -Math.round(box!.width * 0.2);
+
+    await page.mouse.move(thumbX, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i += 1) {
+      await page.mouse.move(thumbX + (dx * i) / 8, y);
+    }
+
+    await expect
+      .poll(async () => maxRange.getAttribute('aria-valuetext'))
+      .not.toBe(initialMaxLabel);
+    expect(new URL(page.url()).searchParams.get('maxPriceCents')).toBeNull();
+
+    await page.mouse.up();
+    await expect(page).toHaveURL(
+      (url) => {
+        const min = url.searchParams.get('minPriceCents');
+        const max = url.searchParams.get('maxPriceCents');
+        return (
+          min !== null &&
+          max !== null &&
+          Number(max) < initialMaxValue * 100 - 100_000 &&
+          Number(max) >= Number(min) + 100_000
+        );
+      },
+      { timeout: 20_000 },
+    );
+
+    // External chip removal restores both handles to their base bounds.
+    const priceChip = page.locator('[aria-label="Filtros activos"] a').filter({ hasText: 'Precio' });
+    await expect(priceChip).toBeVisible();
+    await priceChip.click();
+    await expect(page).toHaveURL(
+      (url) => !url.searchParams.has('minPriceCents') && !url.searchParams.has('maxPriceCents'),
+      { timeout: 20_000 },
+    );
+    const baseMin = await minRange.getAttribute('min');
+    await expect.poll(async () => minRange.inputValue(), { timeout: 15_000 }).toBe(baseMin);
   });
 
   test('mobile filter sheet auto-applies checkbox changes while staying open and has no Apply button', async ({ page }) => {
@@ -204,6 +272,137 @@ test.describe('Catalogo PLP (F1/F2)', () => {
     await page.getByRole('button', { name: 'Cerrar filtros' }).click();
     await expect(dialog).toBeHidden();
     await expect(page).toHaveURL((url) => url.searchParams.get('available') === 'true');
+  });
+
+  test('mobile filter sheet price slider applies via keyboard while staying open', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/catalogo');
+
+    await page.getByRole('button', { name: /^Filtros/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+
+    const minRange = dialog.getByRole('slider', { name: 'Precio mínimo' });
+    const maxRange = dialog.getByRole('slider', { name: 'Precio máximo' });
+    await expect(minRange).toBeVisible();
+    await expect(maxRange).toBeVisible();
+
+    await expectHydrated(maxRange);
+    await maxRange.focus();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL((url) => url.searchParams.has('maxPriceCents'), { timeout: 20_000 });
+    await expect(dialog).toBeVisible();
+  });
+
+  test('desktop price slider on /buscar preserves q and sort params', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/buscar?q=crema&sort=price_asc');
+
+    const railForm = page.locator('aside form');
+    const maxRange = railForm.getByRole('slider', { name: 'Precio máximo' });
+    await expect(maxRange).toBeVisible();
+    await maxRange.scrollIntoViewIfNeeded();
+    await expectHydrated(maxRange);
+    await maxRange.focus();
+    await page.keyboard.press('ArrowLeft');
+
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === '/buscar' &&
+        url.searchParams.get('q') === 'crema' &&
+        url.searchParams.get('sort') === 'price_asc' &&
+        url.searchParams.has('maxPriceCents'),
+      { timeout: 20_000 },
+    );
+  });
+
+  test('desktop slider keyboard nudge followed by immediate checkbox change keeps both filters', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/catalogo');
+
+    const railForm = page.locator('aside form');
+    const minRange = railForm.getByRole('slider', { name: 'Precio mínimo' });
+    await minRange.scrollIntoViewIfNeeded();
+    const minAttr = Number(await minRange.getAttribute('min'));
+    const stepAttr = Number(await minRange.getAttribute('step'));
+    const expectedMinCents = String((minAttr + stepAttr) * 100);
+
+    await expectHydrated(minRange);
+    await minRange.focus();
+    await page.keyboard.press('ArrowRight');
+    // Apply another filter while the slider's keyboard debounce is still pending.
+    await railForm.locator('input[name="usage"]').first().click();
+
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('minPriceCents') === expectedMinCents &&
+        (url.searchParams.get('usage') ?? '') !== '',
+      { timeout: 20_000 },
+    );
+    // Allow past the debounce window and in-flight navigations: no extra push reverts it.
+    await page.waitForTimeout(1_500);
+    expect(
+      new URL(page.url()).searchParams.get('minPriceCents'),
+    ).toBe(expectedMinCents);
+    expect(new URL(page.url()).searchParams.get('usage')).not.toBeNull();
+    await expect(railForm.locator('input[name="usage"]').first()).toBeChecked();
+  });
+
+  test('@touch mobile price track tap applies while vertical swipe on track does not filter', async ({
+    page,
+  }) => {
+    await page.goto('/catalogo');
+    await page.getByRole('button', { name: /^Filtros/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+
+    const minRange = dialog.getByRole('slider', { name: 'Precio mínimo' });
+    const maxRange = dialog.getByRole('slider', { name: 'Precio máximo' });
+    const trackHit = dialog.locator('.price-range__track-hit');
+    await trackHit.scrollIntoViewIfNeeded();
+
+    const minStart = await minRange.inputValue();
+    const maxStart = await maxRange.inputValue();
+    const box = await trackHit.boundingBox();
+    expect(box).not.toBeNull();
+    const startX = box!.x + box!.width * 0.5;
+    const startY = box!.y + box!.height / 2;
+
+    // Real browser touch swipe upward starting on the track (page/list scroll gesture).
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: startX, y: startY }],
+    });
+    for (let i = 1; i <= 6; i += 1) {
+      await page.waitForTimeout(30);
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: startX, y: startY - i * 14 }],
+      });
+    }
+    await page.waitForTimeout(100);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(400);
+
+    const afterSwipeUrl = new URL(page.url());
+    expect(afterSwipeUrl.searchParams.has('minPriceCents')).toBe(false);
+    expect(afterSwipeUrl.searchParams.has('maxPriceCents')).toBe(false);
+    expect(await minRange.inputValue()).toBe(minStart);
+    expect(await maxRange.inputValue()).toBe(maxStart);
+    await expect(dialog).toBeVisible();
+
+    // A simple tap on the track moves the nearest handle and applies on release.
+    const tapBox = await trackHit.boundingBox();
+    expect(tapBox).not.toBeNull();
+    await page.touchscreen.tap(tapBox!.x + tapBox!.width * 0.2, tapBox!.y + tapBox!.height / 2);
+    await expect(page).toHaveURL((url) => url.searchParams.has('minPriceCents'), {
+      timeout: 20_000,
+    });
+    await expect(dialog).toBeVisible();
   });
 
   test('catalog title microinteraction keeps accessible name, reacts on hover and respects reduced motion', async ({ page }) => {

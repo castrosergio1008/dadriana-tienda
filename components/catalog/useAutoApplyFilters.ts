@@ -1,10 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   buildFilterHref,
-  pesosFromCentsParam,
   shouldAutoApplyOnChange,
   type PlpFacets,
   type PlpRouteKey,
@@ -13,7 +12,8 @@ import {
 /**
  * Auto-applies filter forms without submit buttons:
  * - checkboxes and radios apply immediately on change;
- * - price inputs apply on blur (only when changed) or Enter;
+ * - the price range slider commits on pointer release or keyboard interaction
+ *   via `applyForm` (never while dragging);
  * - uncontrolled inputs are never overwritten by intermediate renders of our own
  *   filter navigations (so rapid clicks compose without flicker or lost clicks);
  * - external URL changes (chips, clear-all, sort, Back/Forward) sync DOM properties
@@ -105,7 +105,6 @@ export function useAutoApplyFilters(
     const lineValues = new Set(facets.lines.filter((o) => o.selected).map((o) => o.value));
     const usageValues = new Set(facets.usage.filter((o) => o.selected).map((o) => o.value));
     const skinValues = new Set(facets.skin.filter((o) => o.selected).map((o) => o.value));
-    const sp = new URLSearchParams(searchParamsString);
 
     for (const element of Array.from(form.elements)) {
       if (!(element instanceof HTMLInputElement) || element.type === 'hidden') continue;
@@ -123,12 +122,6 @@ export function useAutoApplyFilters(
         element.checked = lineValues.size > 0
           ? lineValues.has(element.value)
           : element.value === '';
-      } else if (element.type === 'number' && document.activeElement !== element) {
-        if (element.name === 'minPricePesos') {
-          element.value = pesosFromCentsParam(sp, 'minPriceCents');
-        } else if (element.name === 'maxPricePesos') {
-          element.value = pesosFromCentsParam(sp, 'maxPriceCents');
-        }
       }
     }
   }, [facets, searchParamsString, resetOwnNavigationTracking]);
@@ -143,25 +136,20 @@ export function useAutoApplyFilters(
     }
   }
 
-  function handlePriceBlur(event: FormEvent<HTMLInputElement>) {
-    const input = event.currentTarget;
-    if (input.value !== input.defaultValue) {
-      applyForm(input.form);
-    }
-  }
-
-  function handlePriceKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    applyForm(event.currentTarget.form);
-  }
+  // Lets controlled filter widgets (e.g. the price slider) ignore intermediate
+  // landings from their own in-flight push burst, just like uncontrolled inputs do.
+  const isOwnFilterQuery = useCallback((query: string) => {
+    const burstExpired =
+      latestPushedQueryRef.current !== null &&
+      Date.now() - burstStartedAtRef.current > FILTER_BURST_MAX_AGE_MS;
+    return !burstExpired && pendingQueriesRef.current.has(query);
+  }, []);
 
   return {
     formRef,
     applyForm,
     handleFormSubmit,
     handleFormChange,
-    handlePriceBlur,
-    handlePriceKeyDown,
+    isOwnFilterQuery,
   };
 }
