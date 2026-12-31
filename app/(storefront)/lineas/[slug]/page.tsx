@@ -131,7 +131,7 @@ export default async function LineaPage({ params }: PageParams) {
 
       <header className="mb-8 overflow-hidden rounded-2xl border border-surface-alt bg-surface">
         {line.banner ? (
-          <div className="relative aspect-[21/9] max-h-[480px] w-full bg-surface-alt">
+          <div className="relative aspect-square w-full overflow-hidden bg-surface-alt md:aspect-[3000/1100]">
             <Image
               src={line.banner.url}
               alt={line.bannerAlt?.trim() || line.name}
