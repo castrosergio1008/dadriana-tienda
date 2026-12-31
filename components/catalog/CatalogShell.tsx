@@ -184,47 +184,49 @@ export function CatalogShell({ route, title, description, data, facets, searchPa
         </section>
       </div>
 
-      <section className="mt-12 space-y-8">
-        {(facets.usage.some((o) => o.count > 0) || facets.skin.some((o) => o.count > 0)) ? (
-          <div className="rounded-2xl border border-surface-alt bg-white px-6 py-6">
-            <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold text-ink">Compra por necesidad</h2>
-            <p className="mt-2 text-sm text-ink/75">Elige una necesidad real y te mostramos productos disponibles en esa categoría.</p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {facets.usage.filter((o) => o.count > 0).map((o) => (
-                <Link key={`usage-${o.value}`} href={buildPlpHref(route, new URLSearchParams(), { usage: [o.value] })} className="inline-flex min-h-10 items-center rounded-full border border-primary/25 px-4 text-sm text-primary hover:bg-primary/5">
-                  {o.label}
-                </Link>
-              ))}
-              {facets.skin.filter((o) => o.count > 0).map((o) => (
-                <Link key={`skin-${o.value}`} href={buildPlpHref(route, new URLSearchParams(), { skin: [o.value] })} className="inline-flex min-h-10 items-center rounded-full border border-primary/25 px-4 text-sm text-primary hover:bg-primary/5">
-                  Piel {o.label.toLowerCase()}
-                </Link>
-              ))}
+      {isCatalogRoute ? null : (
+        <section className="mt-12 space-y-8">
+          {(facets.usage.some((o) => o.count > 0) || facets.skin.some((o) => o.count > 0)) ? (
+            <div className="rounded-2xl border border-surface-alt bg-white px-6 py-6">
+              <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold text-ink">Compra por necesidad</h2>
+              <p className="mt-2 text-sm text-ink/75">Elige una necesidad real y te mostramos productos disponibles en esa categoría.</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {facets.usage.filter((o) => o.count > 0).map((o) => (
+                  <Link key={`usage-${o.value}`} href={buildPlpHref(route, new URLSearchParams(), { usage: [o.value] })} className="inline-flex min-h-10 items-center rounded-full border border-primary/25 px-4 text-sm text-primary hover:bg-primary/5">
+                    {o.label}
+                  </Link>
+                ))}
+                {facets.skin.filter((o) => o.count > 0).map((o) => (
+                  <Link key={`skin-${o.value}`} href={buildPlpHref(route, new URLSearchParams(), { skin: [o.value] })} className="inline-flex min-h-10 items-center rounded-full border border-primary/25 px-4 text-sm text-primary hover:bg-primary/5">
+                    Piel {o.label.toLowerCase()}
+                  </Link>
+                ))}
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
 
-        {facets.lines.length > 0 ? (
-          <div className="rounded-2xl border border-surface-alt bg-white px-6 py-6">
-            <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold text-ink">Explora por línea</h2>
-            <p className="mt-2 text-sm text-ink/75">Líneas con productos publicados disponibles en la tienda.</p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {facets.lines.filter((o) => o.count > 0).map((o) => (
-                <Link key={o.value} href={`/lineas/${o.value}`} className="inline-flex min-h-10 items-center rounded-full border border-primary/25 px-4 text-sm text-primary hover:bg-primary/5">
-                  {o.label}
-                </Link>
-              ))}
+          {facets.lines.length > 0 ? (
+            <div className="rounded-2xl border border-surface-alt bg-white px-6 py-6">
+              <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold text-ink">Explora por línea</h2>
+              <p className="mt-2 text-sm text-ink/75">Líneas con productos publicados disponibles en la tienda.</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {facets.lines.filter((o) => o.count > 0).map((o) => (
+                  <Link key={o.value} href={`/lineas/${o.value}`} className="inline-flex min-h-10 items-center rounded-full border border-primary/25 px-4 text-sm text-primary hover:bg-primary/5">
+                    {o.label}
+                  </Link>
+                ))}
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
 
-        <div className="rounded-2xl bg-surface px-6 py-6">
-          <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold text-ink">Compra con asesoría real</h2>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-ink/75">
-            Explora el catálogo, abre la ficha del producto que te interese y finaliza tu compra por WhatsApp con el equipo de D&apos;Adriana. Los precios incluyen IVA y la disponibilidad puede variar.
-          </p>
-        </div>
-      </section>
+          <div className="rounded-2xl bg-surface px-6 py-6">
+            <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold text-ink">Compra con asesoría real</h2>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-ink/75">
+              Explora el catálogo, abre la ficha del producto que te interese y finaliza tu compra por WhatsApp con el equipo de D&apos;Adriana. Los precios incluyen IVA y la disponibilidad puede variar.
+            </p>
+          </div>
+        </section>
+      )}
     </main>
   );
 }
