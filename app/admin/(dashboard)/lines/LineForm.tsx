@@ -322,7 +322,7 @@ export function LineForm({ line, onSaved, onCancel }: LineFormProps) {
               type="checkbox"
               checked={form.isActive}
               onChange={(event) => updateField('isActive', event.target.checked)}
-              className="h-4 w-4 rounded-small border-surface-alt"
+              className="h-4 w-4 rounded-[0.2rem] border-surface-alt"
             />
             Línea activa
           </label>

@@ -306,7 +306,7 @@ export function HomeSelections() {
           onChange={(event) =>
             setState((current) => ({ ...current, showPricesInHome: event.target.checked }))
           }
-          className="mt-0.5 h-4 w-4 rounded border-surface-alt text-primary"
+          className="mt-0.5 h-4 w-4 rounded-[0.2rem] border-surface-alt text-primary"
         />
         <span>
           <span className="font-medium">Mostrar precios en la Home</span>

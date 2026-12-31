@@ -86,10 +86,57 @@
     outline-color: var(--color-ink);
   }
 
+  /* Square selection controls (checkboxes and radios) across the app. */
+  input[type='checkbox'],
+  input[type='radio'] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: 0;
+    border: 1.5px solid color-mix(in srgb, var(--color-ink) 30%, transparent);
+    border-radius: 0.2rem;
+    background-color: var(--color-surface);
+    display: inline-grid;
+    place-content: center;
+    vertical-align: middle;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+
+  input[type='checkbox']:focus-visible,
+  input[type='radio']:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  input[type='checkbox']:disabled,
+  input[type='radio']:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
   ::selection {
     background-color: var(--color-accent-soft);
     color: var(--color-ink);
   }
+}
+
+/* Checked state unlayered so it wins over utility border colors (e.g. admin). */
+input[type='checkbox']:checked,
+input[type='radio']:checked {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+}
+
+input[type='checkbox']:checked::before,
+input[type='radio']:checked::before {
+  content: '';
+  width: 0.6rem;
+  height: 0.35rem;
+  border: solid var(--color-white);
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg) translate(0.5px, -1px);
 }
 
 /* DD-HOME-27: the header and the slide are normal-flow blocks. The full-width

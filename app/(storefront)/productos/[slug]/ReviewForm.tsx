@@ -305,7 +305,7 @@ export function ReviewForm({ slug }: ReviewFormProps) {
             type="checkbox"
             checked={form.consent}
             onChange={(event) => update('consent', event.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded-small border-surface-alt"
+            className="mt-0.5 h-4 w-4 rounded-[0.2rem] border-surface-alt"
           />
           <span>
             Acepto que mi opinión se publique y el tratamiento de mis datos

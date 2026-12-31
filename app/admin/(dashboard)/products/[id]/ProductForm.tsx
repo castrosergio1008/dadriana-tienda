@@ -516,7 +516,7 @@ export function ProductForm({ id }: { id: string }) {
                           : form.skinTypes.filter((current) => current !== value),
                       )
                     }
-                    className="h-4 w-4 rounded-small border-surface-alt"
+                    className="h-4 w-4 rounded-[0.2rem] border-surface-alt"
                   />
                   {SKIN_TYPE_LABELS[value]}
                 </label>
@@ -539,7 +539,7 @@ export function ProductForm({ id }: { id: string }) {
                           : form.usageTypes.filter((current) => current !== value),
                       )
                     }
-                    className="h-4 w-4 rounded-small border-surface-alt"
+                    className="h-4 w-4 rounded-[0.2rem] border-surface-alt"
                   />
                   {USAGE_TYPE_LABELS[value]}
                 </label>
