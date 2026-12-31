@@ -131,7 +131,19 @@ export function useAutoApplyFilters(
   }
 
   function handleFormChange(event: FormEvent<HTMLFormElement>) {
-    if (shouldAutoApplyOnChange(event.target as { type?: string } | null)) {
+    const target = event.target as { type?: string; name?: string; value?: string } | null;
+
+    // Line selection navigates to the corresponding line landing page.
+    if (target?.type === 'radio' && target.name === 'line') {
+      const slug = (target.value ?? '').trim();
+      if (slug) {
+        router.push(`/lineas/${encodeURIComponent(slug)}`);
+        return;
+      }
+      // "Todas" (empty) falls through to normal same-route filter apply.
+    }
+
+    if (shouldAutoApplyOnChange(target)) {
       applyForm(event.currentTarget);
     }
   }
