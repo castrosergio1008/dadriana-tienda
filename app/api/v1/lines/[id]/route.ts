@@ -41,8 +41,13 @@ const LINE_BANNER_SELECT = {
   height: true,
 } as const;
 
+const LINE_INCLUDE = {
+  banner: { select: LINE_BANNER_SELECT },
+  mobileBanner: { select: LINE_BANNER_SELECT },
+} as const;
+
 type LiveLine = Prisma.ProductLineGetPayload<{
-  include: { banner: { select: typeof LINE_BANNER_SELECT } };
+  include: typeof LINE_INCLUDE;
 }>;
 
 function requireLineId(id: string): void {
@@ -57,7 +62,7 @@ async function findLiveLine(
 ): Promise<LiveLine | null> {
   return prisma.productLine.findFirst({
     where: { id, deletedAt: null },
-    include: { banner: { select: LINE_BANNER_SELECT } },
+    include: LINE_INCLUDE,
   });
 }
 
@@ -190,11 +195,25 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
             data.banner = { connect: { id: banner.id } };
           }
         }
+        if (payload.mobileBannerMediaId !== undefined) {
+          if (payload.mobileBannerMediaId === null) {
+            data.mobileBanner = { disconnect: true };
+          } else {
+            const mobileBanner = await tx.media.findUnique({
+              where: { id: payload.mobileBannerMediaId },
+              select: { id: true },
+            });
+            if (mobileBanner === null) {
+              throw new ApiError(404, 'MEDIA_NOT_FOUND', 'The mobile banner media was not found.');
+            }
+            data.mobileBanner = { connect: { id: mobileBanner.id } };
+          }
+        }
 
         const updated = await tx.productLine.update({
           where: { id },
           data,
-          include: { banner: { select: LINE_BANNER_SELECT } },
+          include: LINE_INCLUDE,
         });
         await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
           action: 'line.update',
@@ -264,7 +283,7 @@ export async function DELETE(request: Request, context: RouteContext): Promise<R
         const updated = await tx.productLine.update({
           where: { id },
           data: { deletedAt },
-          include: { banner: { select: LINE_BANNER_SELECT } },
+          include: LINE_INCLUDE,
         });
         await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
           action: 'line.delete',

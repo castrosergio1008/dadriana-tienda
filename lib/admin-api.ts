@@ -188,6 +188,7 @@ export type ProductLinePublicDto = {
   name: string;
   description: string | null;
   banner: LineBannerDto | null;
+  mobileBanner: LineBannerDto | null;
   seoTitle: string | null;
   seoDescription: string | null;
 };
@@ -209,6 +210,7 @@ export type ProductLineMutationBody = {
   name: string;
   description?: string | null;
   bannerMediaId?: string | null;
+  mobileBannerMediaId?: string | null;
   bannerAlt?: string | null;
   isActive?: boolean;
   position?: number;

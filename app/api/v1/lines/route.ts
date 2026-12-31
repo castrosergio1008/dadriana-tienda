@@ -38,6 +38,11 @@ const LINE_BANNER_SELECT = {
   height: true,
 } as const;
 
+const LINE_INCLUDE = {
+  banner: { select: LINE_BANNER_SELECT },
+  mobileBanner: { select: LINE_BANNER_SELECT },
+} as const;
+
 function lineWhere(query: ReturnType<typeof parseLineListQuery>): Prisma.ProductLineWhereInput {
   const and: Prisma.ProductLineWhereInput[] = [];
   if (query.q !== null) {
@@ -85,7 +90,7 @@ export async function GET(request: Request): Promise<Response> {
       where: lineWhere(query),
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
-      include: { banner: { select: LINE_BANNER_SELECT } },
+      include: LINE_INCLUDE,
     });
 
     const hasMore = rows.length > query.limit;
@@ -155,6 +160,18 @@ export async function POST(request: Request): Promise<Response> {
         throw new ApiError(404, 'MEDIA_NOT_FOUND', 'The banner media was not found.');
       }
     }
+    if (payload.mobileBannerMediaId !== undefined && payload.mobileBannerMediaId !== null) {
+      if (!UUID_PATTERN.test(payload.mobileBannerMediaId)) {
+        throw new ApiError(422, 'INVALID_LINE', 'The mobileBannerMediaId is not valid.');
+      }
+      const mobileBanner = await runtime.prisma.media.findUnique({
+        where: { id: payload.mobileBannerMediaId },
+        select: { id: true },
+      });
+      if (mobileBanner === null) {
+        throw new ApiError(404, 'MEDIA_NOT_FOUND', 'The mobile banner media was not found.');
+      }
+    }
 
     const ipHash = hashIp(
       getClientIp(request.headers, { behindCloudflare: runtime.env.behindCloudflare }),
@@ -175,6 +192,15 @@ export async function POST(request: Request): Promise<Response> {
             throw new ApiError(404, 'MEDIA_NOT_FOUND', 'The banner media was not found.');
           }
         }
+        if (payload.mobileBannerMediaId !== undefined && payload.mobileBannerMediaId !== null) {
+          const mobileBanner = await tx.media.findUnique({
+            where: { id: payload.mobileBannerMediaId },
+            select: { id: true },
+          });
+          if (mobileBanner === null) {
+            throw new ApiError(404, 'MEDIA_NOT_FOUND', 'The mobile banner media was not found.');
+          }
+        }
         const created = await tx.productLine.create({
           data: {
             brandId: brand.id,
@@ -182,13 +208,14 @@ export async function POST(request: Request): Promise<Response> {
             name: payload.name,
             description: payload.description ?? null,
             bannerMediaId: payload.bannerMediaId ?? null,
+            mobileBannerMediaId: payload.mobileBannerMediaId ?? null,
             bannerAlt: payload.bannerAlt ?? null,
             isActive: payload.isActive ?? true,
             position: payload.position ?? 0,
             seoTitle: payload.seoTitle ?? null,
             seoDescription: payload.seoDescription ?? null,
           },
-          include: { banner: { select: LINE_BANNER_SELECT } },
+          include: LINE_INCLUDE,
         });
         await writeAudit(tx, { actorId: session.adminId, actorType: 'ADMIN' }, {
           action: 'line.create',
@@ -209,7 +236,7 @@ export async function POST(request: Request): Promise<Response> {
 
     const created = await runtime.prisma.productLine.findUnique({
       where: { id: createdId },
-      include: { banner: { select: LINE_BANNER_SELECT } },
+      include: LINE_INCLUDE,
     });
     if (created === null) {
       throw new ApiError(500, 'INTERNAL', 'The line could not be read after creation.');

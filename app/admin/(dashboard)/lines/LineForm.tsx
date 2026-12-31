@@ -150,6 +150,12 @@ export function LineForm({ line, onSaved, onCancel }: LineFormProps) {
     (line !== null && line.banner !== null && line.banner.mediaId === form.bannerMediaId
       ? line.banner.url
       : null);
+  const selectedMobileMedia = mediaItems.find((item) => item.id === form.mobileBannerMediaId) ?? null;
+  const mobilePreviewUrl =
+    selectedMobileMedia?.url ??
+    (line !== null && line.mobileBanner !== null && line.mobileBanner.mediaId === form.mobileBannerMediaId
+      ? line.mobileBanner.url
+      : null);
   const previewAlt = form.bannerAlt.trim() || form.name.trim() || 'Banner de la línea';
 
   return (
@@ -240,7 +246,7 @@ export function LineForm({ line, onSaved, onCancel }: LineFormProps) {
           <div className="grid gap-3">
             <div className="grid gap-1.5">
               <label htmlFor="line-banner-media" className={labelClass}>
-                Imagen de la librería
+                Imagen desktop
               </label>
               <select
                 id="line-banner-media"
@@ -257,6 +263,30 @@ export function LineForm({ line, onSaved, onCancel }: LineFormProps) {
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="grid gap-1.5">
+              <label htmlFor="line-mobile-banner-media" className={labelClass}>
+                Imagen móvil (opcional)
+              </label>
+              <select
+                id="line-mobile-banner-media"
+                value={form.mobileBannerMediaId ?? ''}
+                onChange={(event) =>
+                  updateField('mobileBannerMediaId', event.target.value === '' ? null : event.target.value)
+                }
+                aria-describedby="line-mobile-banner-hint"
+                className={inputClass}
+              >
+                <option value="">Usar la imagen desktop</option>
+                {mediaItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {mediaLabel(item)} · {item.width}×{item.height}
+                  </option>
+                ))}
+              </select>
+              <p id="line-mobile-banner-hint" className="text-xs text-ink/70">
+                Versión responsive del banner. Si no eliges una, se mostrará la imagen desktop en móvil.
+              </p>
             </div>
             <div className="grid gap-1.5">
               <label htmlFor="line-banner-alt" className={labelClass}>
@@ -278,7 +308,7 @@ export function LineForm({ line, onSaved, onCancel }: LineFormProps) {
             </div>
           </div>
           <div className="grid gap-2">
-            <span className={labelClass}>Vista previa</span>
+            <span className={labelClass}>Vista previa desktop</span>
             {previewUrl !== null ? (
               <div className="relative h-28 w-full overflow-hidden rounded-small bg-surface-alt">
                 <Image
@@ -292,6 +322,22 @@ export function LineForm({ line, onSaved, onCancel }: LineFormProps) {
             ) : (
               <p className="flex h-28 items-center justify-center rounded-small bg-surface-alt px-3 text-center text-xs text-ink/70">
                 Selecciona una imagen de la librería.
+              </p>
+            )}
+            <span className={labelClass}>Vista previa móvil</span>
+            {mobilePreviewUrl !== null ? (
+              <div className="relative h-28 w-full overflow-hidden rounded-small bg-surface-alt">
+                <Image
+                  src={mobilePreviewUrl}
+                  alt={previewAlt}
+                  fill
+                  sizes="220px"
+                  className="object-cover"
+                />
+              </div>
+            ) : (
+              <p className="flex h-28 items-center justify-center rounded-small bg-surface-alt px-3 text-center text-xs text-ink/70">
+                Sin imagen móvil (se usará la de desktop).
               </p>
             )}
           </div>

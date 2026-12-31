@@ -24,6 +24,7 @@ function line(overrides: Partial<ProductLineDto> = {}): ProductLineDto {
       width: 800,
       height: 600,
     },
+    mobileBanner: null,
     seoTitle: 'Cremas BellSkin',
     seoDescription: 'Cremas hidratantes y de tratamiento',
     brandId: BRAND_ID,
@@ -47,6 +48,7 @@ describe('lineFormStateFromDto', () => {
       slug: 'cremas',
       description: 'Cremas hidratantes',
       bannerMediaId: '33333333-3333-4333-8333-333333333333',
+      mobileBannerMediaId: null,
       bannerAlt: 'Banner cremas',
       isActive: true,
       position: '3',
@@ -54,6 +56,20 @@ describe('lineFormStateFromDto', () => {
       seoDescription: 'Cremas hidratantes y de tratamiento',
       brandId: BRAND_ID,
     });
+  });
+
+  it('maps the optional mobile banner media id when present', () => {
+    const mobileBanner = {
+      url: 'https://pub-example.r2.dev/media/44444444-4444-4444-8444-444444444444/original.jpg',
+      alt: 'Banner móvil cremas',
+      mediaId: '44444444-4444-4444-8444-444444444444',
+      width: 1080,
+      height: 1080,
+    };
+    const state = lineFormStateFromDto(line({ mobileBanner }));
+    expect(state.mobileBannerMediaId).toBe(mobileBanner.mediaId);
+    const body = buildLineMutationBody(state, 'edit', line({ mobileBanner }));
+    expect(body.mobileBannerMediaId).toBe(mobileBanner.mediaId);
   });
 });
 
@@ -64,6 +80,7 @@ describe('buildLineMutationBody', () => {
       name: 'Cremas',
       description: null,
       bannerMediaId: null,
+      mobileBannerMediaId: null,
       bannerAlt: null,
       isActive: true,
       position: 0,
@@ -139,6 +156,6 @@ describe('validateLineForm', () => {
     expect(validateLineForm(form({ brandId: 'no-uuid' }), 'create')).toBe(
       'El identificador de marca no es válido.',
     );
-    expect(validateLineForm(form(), 'create')).toBeNull();
+    expect(validateLineForm(form({ brandId: BRAND_ID }), 'create')).toBeNull();
   });
 });

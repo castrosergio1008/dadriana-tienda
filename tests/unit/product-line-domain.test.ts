@@ -27,6 +27,7 @@ function lineRow(overrides: Partial<ProductLineRow> = {}): ProductLineRow {
     name: 'Cremas',
     description: 'Cremas hidratantes',
     bannerMediaId: MEDIA_UUID,
+    mobileBannerMediaId: null,
     bannerAlt: 'Banner de cremas',
     isActive: true,
     position: 3,
@@ -39,6 +40,7 @@ function lineRow(overrides: Partial<ProductLineRow> = {}): ProductLineRow {
       width: 1200,
       height: 600,
     },
+    mobileBanner: null,
     productCount: 7,
     ...overrides,
   };
@@ -54,6 +56,7 @@ describe('product-line payload validation (DD-PROD-LINE-01 §4.5)', () => {
       name: 'Mascarillas Naturales',
       description: null,
       bannerMediaId: null,
+      mobileBannerMediaId: null,
       bannerAlt: null,
       isActive: true,
       position: 0,
@@ -142,6 +145,7 @@ describe('product-line DTO allowlists', () => {
         width: 1200,
         height: 600,
       },
+      mobileBanner: null,
       seoTitle: 'Cremas BellSkin',
       seoDescription: 'Colección de cremas',
     });
@@ -154,6 +158,36 @@ describe('product-line DTO allowlists', () => {
   it('returns banner null when the media is detached', () => {
     expect(toProductLinePublicDto(lineRow({ bannerMediaId: null })).banner).toBeNull();
     expect(toProductLinePublicDto(lineRow({ banner: null })).banner).toBeNull();
+  });
+
+  it('parses and projects the optional mobile banner independently', () => {
+    const MOBILE_UUID = '44444444-4444-4444-8444-444444444444';
+    expect(parseProductLinePayload({ name: 'Cremas', mobileBannerMediaId: MOBILE_UUID })).toMatchObject({
+      mobileBannerMediaId: MOBILE_UUID,
+    });
+    expect(parseProductLinePatchPayload({ mobileBannerMediaId: MOBILE_UUID })).toEqual({
+      mobileBannerMediaId: MOBILE_UUID,
+    });
+    expect(parseProductLinePatchPayload({ mobileBannerMediaId: null })).toEqual({
+      mobileBannerMediaId: null,
+    });
+    const dto = toProductLinePublicDto(
+      lineRow({
+        mobileBannerMediaId: MOBILE_UUID,
+        mobileBanner: {
+          url: 'https://pub-example.r2.dev/cremas-mobile.jpg',
+          width: 1080,
+          height: 1080,
+        },
+      }),
+    );
+    expect(dto.mobileBanner).toEqual({
+      url: 'https://pub-example.r2.dev/cremas-mobile.jpg',
+      alt: 'Banner de cremas',
+      mediaId: MOBILE_UUID,
+      width: 1080,
+      height: 1080,
+    });
   });
 
   it('adds operational fields in the admin projection', () => {

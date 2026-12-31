@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Image from 'next/image';
+import { getImageProps } from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
@@ -29,6 +29,7 @@ const LINE_SELECT = {
   seoDescription: true,
   bannerAlt: true,
   banner: { select: { url: true, width: true, height: true } },
+  mobileBanner: { select: { url: true, width: true, height: true } },
 } as const;
 
 function toCatalogCard(item: CatalogPageItem): CatalogCard {
@@ -130,25 +131,42 @@ export default async function LineaPage({ params }: PageParams) {
       </nav>
 
       <header className="mb-8 overflow-hidden rounded-2xl border border-surface-alt bg-surface">
-        {line.banner ? (
-          <div className="relative aspect-square w-full overflow-hidden bg-surface-alt md:aspect-[3000/1100]">
-            <Image
-              src={line.banner.url}
-              alt={line.bannerAlt?.trim() || line.name}
-              fill
-              priority
-              sizes="100vw"
-              className="object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-black/10 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/85">Línea D&apos;Adriana</p>
-              <h1 className="mt-2 font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-                {line.name}
-              </h1>
+        {(line.banner ?? line.mobileBanner) ? (() => {
+          const desktop = line.banner ?? line.mobileBanner!;
+          const mobile = line.mobileBanner ?? line.banner ?? line.mobileBanner!;
+          const alt = line.bannerAlt?.trim() || line.name;
+          const common = {
+            alt,
+            fill: true as const,
+            sizes: '100vw',
+            className: 'object-cover',
+            decoding: 'async' as const,
+            priority: true,
+          };
+          const {
+            props: { srcSet: desktopSrcSet, ...desktopImg },
+          } = getImageProps({ ...common, src: desktop.url });
+          const {
+            props: { srcSet: mobileSrcSet },
+          } = getImageProps({ ...common, src: mobile.url });
+
+          return (
+            <div className="relative aspect-square w-full overflow-hidden bg-surface-alt md:aspect-[3000/1100]">
+              <picture className="absolute inset-0 block h-full w-full">
+                <source media="(max-width: 767px)" srcSet={mobileSrcSet} sizes="100vw" />
+                <source media="(min-width: 768px)" srcSet={desktopSrcSet} sizes="100vw" />
+                <img {...desktopImg} alt={alt} srcSet={desktopSrcSet} />
+              </picture>
+              <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-black/10 to-transparent" />
+              <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/85">Línea D&apos;Adriana</p>
+                <h1 className="mt-2 font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+                  {line.name}
+                </h1>
+              </div>
             </div>
-          </div>
-        ) : (
+          );
+        })() : (
           <div className="px-6 py-8 sm:px-8">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Línea D&apos;Adriana</p>
             <h1 className="mt-2 font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-ink sm:text-4xl">

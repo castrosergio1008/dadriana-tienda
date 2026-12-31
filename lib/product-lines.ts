@@ -35,6 +35,7 @@ export type ProductLinePayload = {
   name: string;
   description?: string | null;
   bannerMediaId?: string | null;
+  mobileBannerMediaId?: string | null;
   bannerAlt?: string | null;
   isActive?: boolean;
   position?: number;
@@ -69,6 +70,7 @@ export type ProductLineRow = {
   name: string;
   description: string | null;
   bannerMediaId: string | null;
+  mobileBannerMediaId: string | null;
   bannerAlt: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
@@ -80,6 +82,8 @@ export type ProductLineRow = {
   deletedAt?: Date | null;
   /** Resolved `Media` banner (never exposes `storageKey`). */
   banner?: ProductLineBannerRow | null;
+  /** Resolved mobile banner variant for responsive line hero. */
+  mobileBanner?: ProductLineBannerRow | null;
   /** Live product count, computed by a single grouped aggregation per page. */
   productCount?: number;
 };
@@ -203,6 +207,8 @@ export function parseProductLinePayload(
   if (brandId instanceof ApiError) return brandId;
   const bannerMediaId = readOptionalUuid(input, 'bannerMediaId');
   if (bannerMediaId instanceof ApiError) return bannerMediaId;
+  const mobileBannerMediaId = readOptionalUuid(input, 'mobileBannerMediaId');
+  if (mobileBannerMediaId instanceof ApiError) return mobileBannerMediaId;
 
   const description = readOptionalText(
     input,
@@ -247,6 +253,7 @@ export function parseProductLinePayload(
     name,
     description,
     bannerMediaId,
+    mobileBannerMediaId,
     bannerAlt,
     isActive,
     position,
@@ -284,6 +291,11 @@ export function parseProductLinePatchPayload(
     const bannerMediaId = readOptionalUuid(input, 'bannerMediaId');
     if (bannerMediaId instanceof ApiError) return bannerMediaId;
     result.bannerMediaId = bannerMediaId;
+  }
+  if (input.mobileBannerMediaId !== undefined) {
+    const mobileBannerMediaId = readOptionalUuid(input, 'mobileBannerMediaId');
+    if (mobileBannerMediaId instanceof ApiError) return mobileBannerMediaId;
+    result.mobileBannerMediaId = mobileBannerMediaId;
   }
   if (input.description !== undefined) {
     const description = readOptionalText(
@@ -408,12 +420,25 @@ export function toProductLinePublicDto(row: ProductLineRow): ProductLinePublicDt
           height: row.banner.height,
         }
       : null;
+  const mobileBanner =
+    row.mobileBannerMediaId !== null &&
+    row.mobileBanner !== undefined &&
+    row.mobileBanner !== null
+      ? {
+          url: row.mobileBanner.url,
+          alt: row.bannerAlt ?? row.name,
+          mediaId: row.mobileBannerMediaId,
+          width: row.mobileBanner.width,
+          height: row.mobileBanner.height,
+        }
+      : null;
   return {
     id: row.id,
     slug: row.slug,
     name: row.name,
     description: row.description,
     banner,
+    mobileBanner,
     seoTitle: row.seoTitle,
     seoDescription: row.seoDescription,
   };
@@ -441,6 +466,7 @@ export function toLineAuditSnapshot(row: ProductLineRow): Record<string, unknown
     name: row.name,
     description: row.description,
     bannerMediaId: row.bannerMediaId,
+    mobileBannerMediaId: row.mobileBannerMediaId,
     bannerAlt: row.bannerAlt,
     isActive: row.isActive,
     position: row.position,

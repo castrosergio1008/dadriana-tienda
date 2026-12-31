@@ -58,9 +58,10 @@ model Media {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  folder      MediaFolder?      @relation(fields: [folderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  assignments MediaAssignment[]
-  lineBanners  ProductLine[]
+  folder            MediaFolder?      @relation(fields: [folderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  assignments       MediaAssignment[]
+  lineBanners       ProductLine[]     @relation("ProductLineBanner")
+  lineMobileBanners ProductLine[]     @relation("ProductLineMobileBanner")
 
   @@index([bytes]) // feeds the CI image-weight budget
   @@index([folderId], map: "media_folderId_idx")
@@ -197,28 +198,31 @@ model Brand {
 /// replaces the partial `("lineSlug") WHERE "processedAt" IS NULL` index so
 /// Prisma can represent it exactly (`@@index`), keeping the CI gate green.
 model ProductLine {
-  id             String    @id @default(uuid()) @db.Uuid
-  brandId        String    @db.Uuid
-  slug           String    @db.VarChar(140)
-  name           String    @db.VarChar(140)
-  description    String?   @db.Text
-  bannerMediaId  String?   @db.Uuid
-  bannerAlt      String?   @map("bannerAlt") @db.VarChar(255)
-  isActive       Boolean   @default(true) @map("is_active")
-  position       Int       @default(0)
-  seoTitle       String?   @map("seo_title") @db.VarChar(200)
-  seoDescription String?   @map("seo_description") @db.VarChar(400)
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
-  deletedAt      DateTime? @map("deleted_at")
+  id                  String    @id @default(uuid()) @db.Uuid
+  brandId             String    @db.Uuid
+  slug                String    @db.VarChar(140)
+  name                String    @db.VarChar(140)
+  description         String?   @db.Text
+  bannerMediaId       String?   @db.Uuid
+  mobileBannerMediaId String?   @db.Uuid
+  bannerAlt           String?   @map("bannerAlt") @db.VarChar(255)
+  isActive            Boolean   @default(true) @map("is_active")
+  position            Int       @default(0)
+  seoTitle            String?   @map("seo_title") @db.VarChar(200)
+  seoDescription      String?   @map("seo_description") @db.VarChar(400)
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+  deletedAt           DateTime? @map("deleted_at")
 
-  brand    Brand     @relation(fields: [brandId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  banner   Media?    @relation(fields: [bannerMediaId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  products Product[] @relation("ProductLineProducts")
+  brand        Brand     @relation(fields: [brandId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  banner       Media?    @relation("ProductLineBanner", fields: [bannerMediaId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  mobileBanner Media?    @relation("ProductLineMobileBanner", fields: [mobileBannerMediaId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  products     Product[] @relation("ProductLineProducts")
 
   @@unique([id, brandId], map: "product_lines_id_brandId_key")
   @@index([brandId, isActive, position], map: "product_lines_brandId_is_active_position_idx")
   @@index([bannerMediaId], map: "product_lines_bannerMediaId_idx")
+  @@index([mobileBannerMediaId], map: "product_lines_mobileBannerMediaId_idx")
   @@map("product_lines")
 }
 

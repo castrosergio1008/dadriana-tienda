@@ -15,6 +15,7 @@ export type LineFormState = {
   slug: string;
   description: string;
   bannerMediaId: string | null;
+  mobileBannerMediaId: string | null;
   bannerAlt: string;
   isActive: boolean;
   position: string;
@@ -30,6 +31,7 @@ export function emptyLineFormState(): LineFormState {
     slug: '',
     description: '',
     bannerMediaId: null,
+    mobileBannerMediaId: null,
     bannerAlt: '',
     isActive: true,
     position: '0',
@@ -54,6 +56,7 @@ export function lineFormStateFromDto(line: ProductLineDto): LineFormState {
     slug: line.slug,
     description: line.description ?? '',
     bannerMediaId: line.banner?.mediaId ?? null,
+    mobileBannerMediaId: line.mobileBanner?.mediaId ?? null,
     bannerAlt: resolvedBannerAlt(line),
     isActive: line.isActive,
     position: String(line.position),
@@ -84,6 +87,7 @@ export function buildLineMutationBody(
     name: state.name.trim(),
     description: toNull(state.description),
     bannerMediaId: state.bannerMediaId,
+    mobileBannerMediaId: state.mobileBannerMediaId,
     isActive: state.isActive,
     position: Number.parseInt(state.position.trim(), 10),
     seoTitle: toNull(state.seoTitle),
