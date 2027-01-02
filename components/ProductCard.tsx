@@ -145,7 +145,20 @@ export function ProductCard({
         >
           <span className="sr-only">{linkLabel}</span>
         </a>
-        {showBagButton ? <AddToBagButton /> : null}
+        {showBagButton ? (
+          <AddToBagButton
+            product={{
+              slug: product.slug,
+              name: product.name,
+              brand: product.brand ?? null,
+              image: imageSource ?? null,
+              priceLabel: product.priceLabel ?? null,
+              priceCents: null,
+              currency: 'COP',
+              available: !outOfStock,
+            }}
+          />
+        ) : null}
       </div>
     </article>
   );

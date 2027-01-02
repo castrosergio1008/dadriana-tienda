@@ -363,7 +363,18 @@ export default async function ProductoPage({ params }: PageParams) {
             </dl>
           ) : null}
 
-          <AddToBagButton />
+          <AddToBagButton
+            product={{
+              slug: product.slug,
+              name: product.name,
+              brand: brandName,
+              image: gallery[0]?.url ?? null,
+              priceLabel: product.priceLabel,
+              priceCents: priceCents === null ? null : Number(priceCents),
+              currency: product.currency,
+              available: product.available,
+            }}
+          />
 
           {cta !== null ? (
             <div>

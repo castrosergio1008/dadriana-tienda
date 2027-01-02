@@ -100,6 +100,10 @@ export type HomeSelectionsResponse = {
   products: HomeSelectionProductDto[];
 };
 
+export type HomeContactConfigResponse = {
+  whatsappNumber: string | null;
+};
+
 // --- DD-CAT-01 product catalog contract -------------------------------------
 
 /** One ordered product gallery image. Never exposes `storageKey`. */

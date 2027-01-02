@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import type { HomeContent } from '@/lib/home-content';
 import type { HomeMediaLogo } from '@/lib/home-media';
+import { BagIconButton } from './BagIconButton';
 import { HeaderSearch } from './HeaderSearch';
 import { HeaderShell } from './HeaderShell';
 import { WhatsAppCta } from './WhatsAppCta';
@@ -92,6 +93,7 @@ export function SiteHeader({ navigation, whatsappUrl, logo }: SiteHeaderProps) {
         {/* Static wrapper: the search panel must anchor to the header container. */}
         <div className="order-3 ml-auto flex min-w-0 items-center justify-end gap-1 md:ml-0 md:flex-1">
           <HeaderSearch />
+          <BagIconButton />
           <span className="hidden md:inline-flex">
             <WhatsAppCta href={whatsappUrl} label="WhatsApp" variant="header" />
           </span>

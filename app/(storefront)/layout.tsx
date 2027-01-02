@@ -1,3 +1,4 @@
+import { BagProvider } from '@/components/BagProvider';
 import { PromoBar } from '@/components/PromoBar';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
@@ -16,9 +17,10 @@ export default async function StorefrontLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const [content, media] = await Promise.all([loadHomeContent(), getHomeMedia()]);
+  const whatsappNumber = content.whatsappUrl?.match(/wa\.me\/(\d+)/)?.[1] ?? null;
 
   return (
-    <>
+    <BagProvider whatsappNumber={whatsappNumber}>
       <PromoBar />
       <SiteHeader
         navigation={content.navigation}
@@ -34,6 +36,6 @@ export default async function StorefrontLayout({
         legalLinks={content.legalLinks}
         logo={media.logo}
       />
-    </>
+    </BagProvider>
   );
 }

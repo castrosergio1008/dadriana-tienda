@@ -176,16 +176,18 @@ describe('AddToBagButton PDP/card integration', () => {
     expect(addToBagButtonSource).toContain('M3 8h18l-1 13H4L3 8Z');
   });
 
-  it('reuses AddToBagButton in ProductCard and the PDP', () => {
+  it('reuses AddToBagButton in ProductCard and the PDP with product data', () => {
     expect(productCardSource).toContain("import { AddToBagButton } from '@/components/AddToBagButton';");
-    expect(productCardSource).toContain('<AddToBagButton />');
+    expect(productCardSource).toContain('<AddToBagButton');
+    expect(productCardSource).toContain('product={{');
     expect(pdpSource).toContain("import { AddToBagButton } from '@/components/AddToBagButton';");
-    expect(pdpSource).toContain('<AddToBagButton />');
+    expect(pdpSource).toContain('<AddToBagButton');
+    expect(pdpSource).toContain('product={{');
   });
 
   it('renders AddToBagButton after the Uso detail in the PDP', () => {
     const usoIndex = pdpSource.indexOf('Uso:');
-    const buttonIndex = pdpSource.indexOf('<AddToBagButton />');
+    const buttonIndex = pdpSource.indexOf('<AddToBagButton');
 
     expect(usoIndex).toBeGreaterThan(-1);
     expect(buttonIndex).toBeGreaterThan(-1);

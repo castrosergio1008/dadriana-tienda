@@ -1,3 +1,4 @@
+import { BagProvider } from '@/components/BagProvider';
 import { CuratedCarousel } from '@/components/CuratedCarousel';
 import { HeroCopy } from '@/components/Hero';
 import { HeroSectionDivider } from '@/components/HeroSectionDivider';
@@ -28,9 +29,10 @@ export const generateMetadata = generateHomeMetadata;
 export default async function HomePage() {
   const content = await loadHomeContent();
   const media = await getHomeMedia();
+  const whatsappNumber = content.whatsappUrl?.match(/wa\.me\/(\d+)/)?.[1] ?? null;
 
   return (
-    <>
+    <BagProvider whatsappNumber={whatsappNumber}>
       <PromoBar />
       <HomeStage
         slides={media.heroes}
@@ -71,6 +73,6 @@ export default async function HomePage() {
         legalLinks={content.legalLinks}
         logo={media.logo}
       />
-    </>
+    </BagProvider>
   );
 }
